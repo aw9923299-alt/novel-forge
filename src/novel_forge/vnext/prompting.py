@@ -40,7 +40,7 @@ def parse_output[T: BaseModel](text: str, schema: type[T]) -> T:
 def validation_detail(error: ValueError | RecursionError) -> str:
     if isinstance(error, ValidationError):
         return "；".join(
-            f"{'.'.join(map(str, item['loc']))}: {item['type']}"
+            f"{'.'.join(map(str, item['loc'])) or 'JSON'}: {item['msg'][:200]}"
             for item in error.errors(
                 include_input=False, include_url=False, include_context=False
             )[:5]

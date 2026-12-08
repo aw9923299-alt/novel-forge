@@ -4,6 +4,8 @@ from collections.abc import Iterable
 from itertools import groupby
 from pathlib import Path
 
+from pydantic import model_validator
+
 from novel_forge.v2.llm_port import LLMClient, llm_trace_context
 from novel_forge.v2.models import BookBlueprint
 from novel_forge.v2.storage import StoryStore
@@ -66,6 +68,101 @@ class ChapterCompilationError(ValueError):
 class _Selection(Contract):
     selected_index: int
     reason: str
+
+
+_EVENT_PAYLOAD_KEYS = {
+    "MOVE_ACTOR": {"location"},
+    "TRANSFER_PROP": {
+        "prop_id",
+        "from_holder_id",
+        "from_location",
+        "to_holder_id",
+        "to_location",
+    },
+    "MUTATE_RESOURCE": {"owner_id", "resource_key", "delta"},
+    "SET_BELIEF": {"holder_id", "fact_id", "stance", "believed_content", "confidence"},
+    "CHANGE_RELATION": {"source_id", "target_id", "stance"},
+    "ADVANCE_CLOCK": {"elapsed_days_delta", "current_date"},
+    "PLANT_LATENT_CLUE": {
+        "clue_id",
+        "surface_desc",
+        "location",
+        "holder_id",
+        "fact_id",
+    },
+    "PLANT_LATENT_PROP": {"prop_id", "name", "holder_id", "location", "condition"},
+    "ACTOR_STATUS": {"status"},
+    "RESOLVE_TRUTH": {"truth_id", "clue_id"},
+}
+
+
+def _normalize_event_payload(item):
+    if (
+        not isinstance(item, dict)
+        or "payload" in item
+        or not isinstance(op := item.get("op"), str)
+    ):
+        return item
+    flat_keys = item.keys() - WorldEvent.model_fields.keys()
+    if not flat_keys or not flat_keys <= _EVENT_PAYLOAD_KEYS.get(op, set()):
+        return item
+    # COMPATIBILITY: Restore the wire shape without changing any operation values.
+    return {
+        **{key: val for key, val in item.items() if key not in flat_keys},
+        "payload": {key: val for key, val in item.items() if key in flat_keys},
+    }
+
+
+class _GeneratedChapter(ChapterIR):
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_event_output(cls, value):
+        if not isinstance(value, dict):
+            return value
+        scenes = value.get("scenes")
+        if not isinstance(scenes, list):
+            return value
+        scoped = {}
+        normalized_scenes = []
+        for scene in scenes:
+            if (
+                not isinstance(scene, dict)
+                or type(scene.get("scene_no")) is not int
+                or not isinstance(events := scene.get("events"), list)
+            ):
+                normalized_scenes.append(scene)
+                continue
+            normalized = [_normalize_event_payload(item) for item in events]
+            normalized_scenes.append({**scene, "events": normalized})
+            for item in normalized:
+                event = WorldEvent.model_validate(item)
+                scope = scene["scene_no"]
+                if event.scene_no not in (None, scope):
+                    continue
+                if event.event_id in scoped:
+                    raise ValueError(
+                        f"event {event.event_id} repeats inside scene events"
+                    )
+                scoped[event.event_id] = event.model_copy(update={"scene_no": scope})
+        value = {**value, "scenes": normalized_scenes}
+        flat = value.get("events")
+        if not isinstance(flat, list):
+            return value
+        retained = []
+        for raw in flat:
+            item = _normalize_event_payload(raw)
+            event = WorldEvent.model_validate(item)
+            mirror = scoped.get(event.event_id)
+            if mirror is None:
+                retained.append(item)
+            elif (
+                event.scene_no not in (None, mirror.scene_no)
+                or event.model_copy(update={"scene_no": mirror.scene_no}) != mirror
+            ):
+                raise ValueError(
+                    f"event {event.event_id} conflicts between chapter and scene events"
+                )
+        return {**value, "events": retained}
 
 
 class _TracedPort:
@@ -485,6 +582,10 @@ class VolumeCompiler:
         context = {
             "beat": beat.model_dump(mode="json"),
             "world": self._state_summary(world, number),
+            "last_actor_region_visits": {
+                actor: visit.model_dump(mode="json")
+                for actor, visit in sorted(world.actor_region_visits.items())
+            },
             "wakeup_candidates": [
                 candidate.model_dump(mode="json") for candidate in candidates
             ],
@@ -500,6 +601,8 @@ class VolumeCompiler:
                 if proposal.visibility != "COVERT_OFFSCREEN"
             ],
             "truth_windows": blueprint_truth_windows(self.blueprint),
+            "allowed_fact_ids": sorted(world.facts),
+            "existing_prop_ids": sorted(world.props),
             "feedback": [],
         }
         for _ in range(max_retries + 1):
@@ -514,7 +617,7 @@ class VolumeCompiler:
                 stage="vnext_pass1_chapter_ir",
             )
             try:
-                chapter = parse_output(response.text, ChapterIR)
+                chapter = parse_output(response.text, _GeneratedChapter)
                 if (
                     chapter.chapter_no != number
                     or chapter.lifecycle != "DRAFT_IR"
