@@ -1,15 +1,29 @@
 """CONSTRAINT: V-Next consumes V2 blueprints through a read-only bridge."""
 
+from .back_patcher import BackPatchEngine, ChapterReconciler
 from .blueprint_bridge import (
     bootstrap_director_from_blueprint,
     bootstrap_world_from_blueprint,
 )
 from .memory_wakeup import GraphWakeupEngine
+from .director_gate import (
+    DirectorGate,
+    LockRejectedError,
+    LockResult,
+    export_director_review,
+    freeze_published_chapters,
+    import_manual_chapter_edit,
+    lock_chapters,
+)
 from .models import (
     ActorRegionVisit,
     ActorState,
     ActorStatus,
+    BackPatchAttemptResult,
+    BackPatchBatchReport,
     BackPatchDirective,
+    BackPatchForeshadowingEdge,
+    BackPatchStatus,
     BackPatchTier,
     BeliefStance,
     ChapterIR,
@@ -33,6 +47,7 @@ from .models import (
     VisibleEvent,
     VisibleFaction,
     VolumeAST,
+    VolumeCompilationStatus,
     WakeupCandidate,
     WakeupEventSummary,
     WorldClockState,
@@ -42,7 +57,12 @@ from .models import (
     canonical_sha256,
     epistemic_key,
 )
-from .storage import InMemoryVNextStore, PostgresVNextStore, VNextStore
+from .storage import (
+    InMemoryVNextStore,
+    PostgresVNextStore,
+    RevisionConflictError,
+    VNextStore,
+)
 from .training_archive import SkeletonProsePair, append_skeleton_prose_pair
 from .world_engine import (
     FogOfWarProjector,
@@ -51,19 +71,36 @@ from .world_engine import (
     WorldReplayEngine,
     assert_chapter_mutable,
 )
+from .volume_diagnostics import (
+    DiagnosticCode,
+    ForeshadowingCompiler,
+    Pass2CallReceipt,
+    Pass2CompilationResult,
+    VolumeDiagnosticItem,
+    VolumeDiagnosticReport,
+    VolumeDiagnosticScanner,
+)
 
 __all__ = [
     "ActorRegionVisit",
     "ActorState",
     "ActorStatus",
+    "BackPatchAttemptResult",
+    "BackPatchBatchReport",
     "BackPatchDirective",
+    "BackPatchEngine",
+    "BackPatchForeshadowingEdge",
+    "BackPatchStatus",
     "BackPatchTier",
     "BeliefStance",
     "ChapterIR",
     "ChapterLifecycle",
+    "ChapterReconciler",
     "ChapterSnapshotMeta",
     "DaemonMoveProposal",
     "DaemonProfile",
+    "DiagnosticCode",
+    "DirectorGate",
     "DirectorState",
     "EpistemicEdge",
     "EventOp",
@@ -71,23 +108,33 @@ __all__ = [
     "FactionRecord",
     "FogOfWarProjector",
     "FogOfWarView",
+    "ForeshadowingCompiler",
     "ForeshadowingEdge",
     "GraphWakeupEngine",
     "ImmutableChapterError",
     "InMemoryVNextStore",
     "LatentClue",
+    "LockRejectedError",
+    "LockResult",
+    "Pass2CallReceipt",
+    "Pass2CompilationResult",
     "PayoffDebtRecord",
     "PostgresVNextStore",
     "ProgressionState",
     "PropRecord",
     "ReplayReport",
     "ReplayViolation",
+    "RevisionConflictError",
     "SceneIR",
     "SkeletonProsePair",
     "VNextStore",
     "VisibleEvent",
     "VisibleFaction",
     "VolumeAST",
+    "VolumeCompilationStatus",
+    "VolumeDiagnosticItem",
+    "VolumeDiagnosticReport",
+    "VolumeDiagnosticScanner",
     "WakeupCandidate",
     "WakeupEventSummary",
     "WorldClockState",
@@ -101,4 +148,8 @@ __all__ = [
     "bootstrap_world_from_blueprint",
     "canonical_sha256",
     "epistemic_key",
+    "export_director_review",
+    "freeze_published_chapters",
+    "import_manual_chapter_edit",
+    "lock_chapters",
 ]

@@ -245,6 +245,8 @@ def _advance_clock(state: WorldState, event: WorldEvent) -> None:
 
 def _plant_clue(state: WorldState, event: WorldEvent) -> None:
     clue_id = _text(event, "clue_id")
+    if clue_id != clue_id.strip():
+        raise ValueError("clue_id cannot contain surrounding whitespace")
     if clue_id in state.latent_clues:
         raise _RejectedEvent("DUPLICATE_CLUE", f"clue {clue_id} already exists")
     fact_id = event.payload.get("fact_id")
@@ -258,6 +260,38 @@ def _plant_clue(state: WorldState, event: WorldEvent) -> None:
         region=event.region,
         fact_id=fact_id,
         planted_chapter=event.chapter_no,
+    )
+
+
+def _plant_prop(state: WorldState, event: WorldEvent) -> None:
+    prop_id = _text(event, "prop_id")
+    if prop_id != prop_id.strip():
+        raise ValueError("prop_id cannot contain surrounding whitespace")
+    if event.origin != "BACK_PATCH":
+        raise _RejectedEvent(
+            "INVALID_EVENT_ORIGIN", "latent props require a back patch"
+        )
+    if prop_id in state.props or prop_id in state.latent_clues:
+        raise _RejectedEvent("DUPLICATE_PROP", f"entity {prop_id} already exists")
+    holder_id = event.payload.get("holder_id")
+    holder = (
+        _living_actor(state, _text(event, "holder_id"))
+        if holder_id is not None
+        else None
+    )
+    if holder and holder.region and event.region and holder.region != event.region:
+        raise _RejectedEvent(
+            "PROP_OWNERSHIP_CONFLICT", f"holder of {prop_id} is in a different region"
+        )
+    state.props[prop_id] = PropRecord(
+        prop_id=prop_id,
+        name=_text(event, "name"),
+        holder_id=holder_id,
+        location=event.payload.get("location"),
+        region=event.region or (holder.region if holder is not None else ""),
+        condition=_text(event, "condition", default="完好"),
+        is_latent=True,
+        last_changed_chapter=event.chapter_no,
     )
 
 
@@ -303,6 +337,7 @@ _OPERATIONS: dict[str, Callable[[WorldState, WorldEvent], None]] = {
     "CHANGE_RELATION": _change_relation,
     "ADVANCE_CLOCK": _advance_clock,
     "PLANT_LATENT_CLUE": _plant_clue,
+    "PLANT_LATENT_PROP": _plant_prop,
     "ACTOR_STATUS": _actor_status,
 }
 

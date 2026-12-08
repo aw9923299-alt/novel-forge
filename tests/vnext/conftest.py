@@ -1,13 +1,44 @@
+import os
+
+import psycopg
 import pytest
 
 from novel_forge.v2.models import BookBlueprint
-from novel_forge.vnext import WorldEvent
+from novel_forge.vnext import (
+    BackPatchDirective,
+    ChapterIR,
+    SceneIR,
+    VolumeAST,
+    WorldEvent,
+    bootstrap_world_from_blueprint,
+)
 
 
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "postgres: requires a disposable PostgreSQL database"
     )
+
+
+@pytest.fixture(scope="module")
+def postgres_dsn():
+    dsn = os.environ.get("NOVEL_FORGE_DATABASE_URL", "").strip()
+    if not dsn:
+        pytest.skip("NOVEL_FORGE_DATABASE_URL is not configured for PostgreSQL tests")
+    with psycopg.connect(
+        dsn,
+        autocommit=True,
+        connect_timeout=5,
+        options="-c default_transaction_read_only=on",
+    ) as db:
+        name, readonly = db.execute(
+            "SELECT current_database(), current_setting('transaction_read_only')"
+        ).fetchone()
+    if not name.endswith("_test") or readonly != "on":
+        pytest.fail(
+            "V-Next database tests require a verified database with an _test suffix"
+        )
+    return dsn
 
 
 @pytest.fixture
@@ -127,5 +158,60 @@ def make_event():
             payload=payload,
             **fields,
         )
+
+    return make
+
+
+@pytest.fixture
+def make_patch():
+    def make(
+        identity,
+        *,
+        target=4,
+        origin=18,
+        scene=1,
+        tier="T0_INERT",
+        events=(),
+        setup_ids=(),
+    ):
+        return BackPatchDirective(
+            patch_id=identity,
+            target_chapter=target,
+            origin_chapter=origin,
+            target_scene_no=scene,
+            tier=tier,
+            emitted_events=list(events),
+            rationale="陈潮发现柜沿一道旧划痕。",
+            setup_ids=list(setup_ids),
+        )
+
+    return make
+
+
+@pytest.fixture
+def slice2_volume(tide_blueprint):
+    def make(count=20, *, events=None, book_id=None):
+        base = bootstrap_world_from_blueprint(tide_blueprint)
+        if book_id is not None:
+            base.book_id = book_id
+        chapters = [
+            ChapterIR(
+                chapter_no=number,
+                title=f"潮线 {number}",
+                scenes=[
+                    SceneIR(
+                        scene_no=1,
+                        pov_char_id="CHAR-01",
+                        cast_ids=["CHAR-01", "CHAR-03"],
+                        location="洗盐码头",
+                        exit_state="潮尺压住绳头",
+                        key_dialogue=["潮窗快关了。"],
+                        events=(events or {}).get(number, []),
+                    )
+                ],
+            )
+            for number in range(1, count + 1)
+        ]
+        return VolumeAST(book_id=base.book_id, volume_no=1, chapters=chapters), base
 
     return make

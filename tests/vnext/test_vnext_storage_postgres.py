@@ -1,4 +1,3 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -19,27 +18,6 @@ from novel_forge.vnext import (
     WorldState,
     append_skeleton_prose_pair,
 )
-
-
-@pytest.fixture(scope="module")
-def postgres_dsn():
-    dsn = os.environ.get("NOVEL_FORGE_DATABASE_URL", "").strip()
-    if not dsn:
-        pytest.skip("NOVEL_FORGE_DATABASE_URL is not configured for PostgreSQL tests")
-    with psycopg.connect(
-        dsn,
-        autocommit=True,
-        connect_timeout=5,
-        options="-c default_transaction_read_only=on",
-    ) as db:
-        name, readonly = db.execute(
-            "SELECT current_database(), current_setting('transaction_read_only')"
-        ).fetchone()
-    if not name.endswith("_test") or readonly != "on":
-        pytest.fail(
-            "V-Next database tests require a verified database with an _test suffix"
-        )
-    return dsn
 
 
 @pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.postgres)])

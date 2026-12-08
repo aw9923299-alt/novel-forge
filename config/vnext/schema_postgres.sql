@@ -92,3 +92,45 @@ CREATE TABLE IF NOT EXISTS novel_forge_vnext.daemon_turns (
     FOREIGN KEY (book_id, volume_no, ast_revision)
         REFERENCES novel_forge_vnext.volume_compilations ON DELETE CASCADE
 );
+
+ALTER TABLE novel_forge_vnext.volume_compilations
+    ADD COLUMN IF NOT EXISTS foreshadowing_edges_json jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE novel_forge_vnext.back_patches
+    ADD COLUMN IF NOT EXISTS attempt_id text NOT NULL DEFAULT '';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'novel_forge_vnext.volume_compilations'::regclass
+          AND conname = 'vnext_compilation_status_check'
+    ) THEN
+        ALTER TABLE novel_forge_vnext.volume_compilations
+            DROP CONSTRAINT volume_compilations_status_check,
+            ADD CONSTRAINT vnext_compilation_status_check
+                CHECK (status IN ('DRAFT', 'COMPILED', 'REJECTED', 'PARTIALLY_LOCKED', 'LOCKED'));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'novel_forge_vnext.world_events'::regclass
+          AND conname = 'vnext_world_event_op_check'
+    ) THEN
+        ALTER TABLE novel_forge_vnext.world_events
+            DROP CONSTRAINT world_events_op_check,
+            ADD CONSTRAINT vnext_world_event_op_check CHECK (op IN (
+                'MOVE_ACTOR', 'TRANSFER_PROP', 'MUTATE_RESOURCE', 'SET_BELIEF', 'CHANGE_RELATION',
+                'ADVANCE_CLOCK', 'PLANT_LATENT_CLUE', 'PLANT_LATENT_PROP', 'ACTOR_STATUS', 'RESOLVE_TRUTH'
+            ));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'novel_forge_vnext.back_patches'::regclass
+          AND conname = 'vnext_back_patch_attempt_pkey'
+    ) THEN
+        ALTER TABLE novel_forge_vnext.back_patches
+            DROP CONSTRAINT back_patches_pkey,
+            ADD CONSTRAINT vnext_back_patch_attempt_pkey
+                PRIMARY KEY (book_id, volume_no, ast_revision, patch_id, attempt_id);
+    END IF;
+END $$;

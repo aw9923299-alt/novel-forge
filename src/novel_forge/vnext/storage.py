@@ -1,10 +1,11 @@
 """INVARIANT: Every AST change and its event index share one mutation boundary."""
 
 from collections.abc import Iterable
+from contextvars import ContextVar
 from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
-from typing import Protocol
+from typing import ContextManager, Protocol
 
 import psycopg
 from psycopg.rows import dict_row
@@ -27,12 +28,18 @@ _VOLUME_LOCK = "novel_forge_vnext.volume"
 
 
 class VNextStore(Protocol):
+    def compilation_transaction(self, expected: VolumeAST) -> ContextManager[None]: ...
+
     def save_volume_compilation(
         self, ast: VolumeAST, replay_report: ReplayReport | None = None
     ) -> str: ...
     def get_volume_ast(
         self, book_id: str, volume_no: int, ast_revision: int | None = None
     ) -> VolumeAST | None: ...
+
+    def get_volume_replay_report(
+        self, book_id: str, volume_no: int, ast_revision: int
+    ) -> ReplayReport | None: ...
     def update_chapter_ir(
         self, book_id: str, volume_no: int, ast_revision: int, chapter: ChapterIR
     ) -> None: ...
@@ -49,6 +56,10 @@ class VNextStore(Protocol):
     ) -> None: ...
     def list_back_patches(
         self, book_id: str, volume_no: int, ast_revision: int
+    ) -> list[BackPatchDirective]: ...
+
+    def list_volume_back_patches(
+        self, book_id: str, volume_no: int, through_revision: int
     ) -> list[BackPatchDirective]: ...
     def save_daemon_turn(
         self, book_id: str, volume_no: int, ast_revision: int, turn: DaemonMoveProposal
@@ -67,6 +78,15 @@ def _copy_ast(ast: VolumeAST) -> VolumeAST:
 
 def _digest(ast: VolumeAST) -> str:
     return canonical_sha256(ast.model_dump(mode="json"))
+
+
+class RevisionConflictError(ValueError):
+    pass
+
+
+def _require_head(expected: VolumeAST, current: VolumeAST | None) -> None:
+    if current is not None and _digest(expected) != _digest(current):
+        raise RevisionConflictError("volume changed since this revision was read")
 
 
 def _report_data(ast: VolumeAST, report: ReplayReport | None) -> dict | None:
@@ -131,11 +151,33 @@ class InMemoryVNextStore:
         self._lock = RLock()
         self._asts: dict[tuple[str, int, int], VolumeAST] = {}
         self._reports: dict[tuple[str, int, int], dict | None] = {}
-        self._patches: dict[tuple[str, int, int], dict[str, BackPatchDirective]] = {}
+        self._patches: dict[
+            tuple[str, int, int], dict[tuple[str, str], BackPatchDirective]
+        ] = {}
         self._turns: dict[tuple[str, int, int], dict[str, DaemonMoveProposal]] = {}
 
     def ensure_schema(self) -> None:
         pass
+
+    @contextmanager
+    def compilation_transaction(self, expected: VolumeAST):
+        with self._lock:
+            _require_head(
+                expected, self.get_volume_ast(expected.book_id, expected.volume_no)
+            )
+            asts, reports = self._asts.copy(), self._reports.copy()
+            patches = {key: rows.copy() for key, rows in self._patches.items()}
+            turns = {key: rows.copy() for key, rows in self._turns.items()}
+            try:
+                yield
+            except BaseException:
+                self._asts, self._reports, self._patches, self._turns = (
+                    asts,
+                    reports,
+                    patches,
+                    turns,
+                )
+                raise
 
     def _frozen(self, book_id: str, volume_no: int) -> Iterable[ChapterIR]:
         return (
@@ -187,6 +229,13 @@ class InMemoryVNextStore:
             _guard_frozen(self._frozen(book_id, volume_no), ast)
             self._asts[key], self._reports[key] = ast, None
 
+    def get_volume_replay_report(
+        self, book_id: str, volume_no: int, ast_revision: int
+    ) -> ReplayReport | None:
+        with self._lock:
+            data = self._reports.get((book_id, volume_no, ast_revision))
+            return ReplayReport.model_validate(data) if data is not None else None
+
     def query_events_by_entities(
         self,
         book_id: str,
@@ -230,7 +279,7 @@ class InMemoryVNextStore:
         with self._lock:
             self._require_revision(key)
             saved = self._patches.setdefault(key, {}).setdefault(
-                patch.patch_id, patch.model_copy(deep=True)
+                (patch.patch_id, patch.attempt_id or ""), patch.model_copy(deep=True)
             )
             if saved != patch:
                 raise ValueError(
@@ -244,7 +293,21 @@ class InMemoryVNextStore:
             patches = self._patches.get((book_id, volume_no, ast_revision), {}).values()
             return [
                 item.model_copy(deep=True)
-                for item in sorted(patches, key=lambda item: item.patch_id)
+                for item in sorted(
+                    patches, key=lambda item: (item.patch_id, item.attempt_id or "")
+                )
+            ]
+
+    def list_volume_back_patches(
+        self, book_id: str, volume_no: int, through_revision: int
+    ) -> list[BackPatchDirective]:
+        with self._lock:
+            return [
+                patch
+                for book, volume, revision in sorted(self._patches)
+                if (book, volume) == (book_id, volume_no)
+                and revision <= through_revision
+                for patch in self.list_back_patches(book, volume, revision)
             ]
 
     def save_daemon_turn(
@@ -296,9 +359,15 @@ class PostgresVNextStore:
             raise ValueError("a PostgreSQL DSN is required")
         self._dsn = dsn
         self._ddl_path = Path(ddl_path) if ddl_path is not None else _DDL
+        self._active_write: ContextVar[tuple[str, int, psycopg.Cursor] | None] = (
+            ContextVar("vnext_active_volume_write", default=None)
+        )
 
     @contextmanager
     def _cursor(self):
+        if active := self._active_write.get():
+            yield active[2]
+            return
         with (
             psycopg.connect(self._dsn, row_factory=dict_row) as db,
             db.cursor() as cursor,
@@ -307,12 +376,28 @@ class PostgresVNextStore:
 
     @contextmanager
     def _write_volume(self, book_id: str, volume_no: int):
+        if active := self._active_write.get():
+            if active[:2] != (book_id, volume_no):
+                raise ValueError("a compilation transaction owns one volume")
+            yield active[2]
+            return
         with self._cursor() as cursor:
             cursor.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(%s), hashtext(%s))",
                 (_VOLUME_LOCK, f"{volume_no}:{book_id}"),
             )
             yield cursor
+
+    @contextmanager
+    def compilation_transaction(self, expected: VolumeAST):
+        key = expected.book_id, expected.volume_no
+        with self._write_volume(*key) as cursor:
+            _require_head(expected, self._load_ast(cursor, *key, None))
+            token = self._active_write.set((*key, cursor))
+            try:
+                yield
+            finally:
+                self._active_write.reset(token)
 
     def ensure_schema(self) -> None:
         ddl = self._ddl_path.read_text(encoding="utf-8")
@@ -351,8 +436,8 @@ class PostgresVNextStore:
                 """
                 INSERT INTO novel_forge_vnext.volume_compilations
                     (book_id, volume_no, ast_revision, status, base_world_chapter,
-                     roadmap_json, replay_report_json, ast_sha256)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                     roadmap_json, replay_report_json, ast_sha256, foreshadowing_edges_json)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """,
                 (
                     *key,
@@ -361,6 +446,7 @@ class PostgresVNextStore:
                     Jsonb(ast.roadmap),
                     Jsonb(report) if report is not None else None,
                     digest,
+                    Jsonb(ast.model_dump(mode="json").get("foreshadowing_edges", [])),
                 ),
             )
             for chapter in ast.chapters:
@@ -429,6 +515,7 @@ class PostgresVNextStore:
             """
             SELECT v.book_id, v.volume_no, v.ast_revision, v.status, v.base_world_chapter,
                    v.ast_sha256, v.roadmap_json AS roadmap,
+                   v.foreshadowing_edges_json AS foreshadowing_edges,
                    COALESCE((
                        SELECT jsonb_agg(c.chapter_ir_json ORDER BY c.chapter_no)
                        FROM novel_forge_vnext.volume_ir_chapters AS c
@@ -456,6 +543,20 @@ class PostgresVNextStore:
     ) -> VolumeAST | None:
         with self._cursor() as cursor:
             return self._load_ast(cursor, book_id, volume_no, ast_revision)
+
+    def get_volume_replay_report(
+        self, book_id: str, volume_no: int, ast_revision: int
+    ) -> ReplayReport | None:
+        with self._cursor() as cursor:
+            row = cursor.execute(
+                """
+                SELECT replay_report_json FROM novel_forge_vnext.volume_compilations
+                WHERE book_id = %s AND volume_no = %s AND ast_revision = %s
+                """,
+                (book_id, volume_no, ast_revision),
+            ).fetchone()
+        data = row["replay_report_json"] if row else None
+        return ReplayReport.model_validate(data) if data is not None else None
 
     def update_chapter_ir(
         self, book_id: str, volume_no: int, ast_revision: int, chapter: ChapterIR
@@ -546,8 +647,8 @@ class PostgresVNextStore:
                 """
                 INSERT INTO novel_forge_vnext.back_patches
                     (book_id, volume_no, ast_revision, patch_id, origin_chapter, target_chapter,
-                     target_scene_no, tier, status, patch_json)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     target_scene_no, tier, status, patch_json, attempt_id)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT DO NOTHING
                 """,
                 (
@@ -559,14 +660,16 @@ class PostgresVNextStore:
                     patch.tier,
                     patch.status,
                     Jsonb(data),
+                    patch.attempt_id or "",
                 ),
             )
             saved = cursor.execute(
                 """
                 SELECT patch_json FROM novel_forge_vnext.back_patches
                 WHERE book_id = %s AND volume_no = %s AND ast_revision = %s AND patch_id = %s
+                  AND attempt_id = %s
                 """,
-                (*key, patch.patch_id),
+                (*key, patch.patch_id, patch.attempt_id or ""),
             ).fetchone()
             if saved["patch_json"] != data:
                 raise ValueError(
@@ -581,9 +684,23 @@ class PostgresVNextStore:
                 """
                 SELECT patch_json FROM novel_forge_vnext.back_patches
                 WHERE book_id = %s AND volume_no = %s AND ast_revision = %s
-                ORDER BY patch_id COLLATE "C"
+                ORDER BY patch_id COLLATE "C", attempt_id COLLATE "C"
                 """,
                 (book_id, volume_no, ast_revision),
+            ).fetchall()
+        return [BackPatchDirective.model_validate(row["patch_json"]) for row in rows]
+
+    def list_volume_back_patches(
+        self, book_id: str, volume_no: int, through_revision: int
+    ) -> list[BackPatchDirective]:
+        with self._cursor() as cursor:
+            rows = cursor.execute(
+                """
+                SELECT patch_json FROM novel_forge_vnext.back_patches
+                WHERE book_id = %s AND volume_no = %s AND ast_revision <= %s
+                ORDER BY ast_revision, patch_id COLLATE "C", attempt_id COLLATE "C"
+                """,
+                (book_id, volume_no, through_revision),
             ).fetchall()
         return [BackPatchDirective.model_validate(row["patch_json"]) for row in rows]
 

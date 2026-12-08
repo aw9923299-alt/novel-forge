@@ -1,11 +1,14 @@
 """INVARIANT: World facts and editorial decisions have independent state contracts."""
 
+from __future__ import annotations
+
 from hashlib import sha256
 from json import dumps
 from re import compile
 from typing import Annotated, Literal
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -25,14 +28,28 @@ EventOp = Literal[
     "CHANGE_RELATION",
     "ADVANCE_CLOCK",
     "PLANT_LATENT_CLUE",
+    "PLANT_LATENT_PROP",
     "ACTOR_STATUS",
     "RESOLVE_TRUTH",
 ]
 ActorStatus = Literal["ALIVE", "INJURED", "CAPTURED", "DEAD"]
 BeliefStance = Literal["TRUE_KNOWN", "MISLED", "SUSPECTED", "IGNORANT"]
 BackPatchTier = Literal["T0_INERT", "T1_LATENT_ENTITY", "T2_CAUSAL_REWIRE"]
+BackPatchStatus = Literal[
+    "APPLIED",
+    "REJECTED_IMMUTABLE",
+    "REJECTED_INVALID_TARGET",
+    "REJECTED_QUOTA",
+    "REJECTED_CONFLICT",
+    "REJECTED_BLAST_RADIUS",
+    "REJECTED_RECONCILE_FAILED",
+    "DOWNGRADED",
+]
 ChapterLifecycle = Literal[
     "DRAFT_IR", "PATCHED_IR", "LOCKED_IR", "RENDERED_PROSE", "PUBLISHED_FROZEN"
+]
+VolumeCompilationStatus = Literal[
+    "DRAFT", "COMPILED", "REJECTED", "LOCKED", "PARTIALLY_LOCKED"
 ]
 EntityKind = Literal["actor", "prop", "faction", "clue"]
 Positive = Annotated[int, Field(ge=1)]
@@ -291,7 +308,30 @@ class BackPatchDirective(Contract):
     tier: BackPatchTier
     status: Literal["PENDING", "APPLIED", "REJECTED"] = "PENDING"
     rationale: str = ""
-    proposed_events: list[WorldEvent] = Field(default_factory=list)
+    proposed_events: list[WorldEvent] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("proposed_events", "emitted_events"),
+    )
+    setup_ids: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    attempt: BackPatchAttemptResult | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    attempt_id: Identifier | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @property
+    def emitted_events(self) -> list[WorldEvent]:
+        return self.proposed_events
+
+
+class BackPatchForeshadowingEdge(Contract):
+    patch_id: Identifier
+    target_chapter: Positive
+    origin_chapter: Positive
+    setup_ids: list[Identifier] = Field(default_factory=list)
 
 
 class ForeshadowingEdge(Contract):
@@ -321,6 +361,12 @@ class SceneIR(Contract):
     turn: str = ""
     exit_state: str = ""
     events: list[WorldEvent] = Field(default_factory=list)
+    back_patch_directives: list[BackPatchDirective] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    key_dialogue: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
 
 
 class ChapterIR(Contract):
@@ -331,6 +377,17 @@ class ChapterIR(Contract):
     ending_hook: str = ""
     scenes: list[SceneIR] = Field(default_factory=list)
     events: list[WorldEvent] = Field(default_factory=list)
+    ir_revision: Positive = Field(default=1, exclude_if=lambda value: value == 1)
+    chapter_mode: str = Field(default="", exclude_if=lambda value: not value)
+    setup_ids_planted: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    payoff_ids_resolved: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    tactics_tags: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
 
     def ordered_events(self) -> list[WorldEvent]:
         return sorted(
@@ -372,9 +429,26 @@ class VolumeAST(Contract):
     volume_no: Positive
     ast_revision: Positive = 1
     base_world_chapter: Nonnegative = 0
-    status: Literal["DRAFT", "COMPILED", "REJECTED"] = "DRAFT"
+    status: VolumeCompilationStatus = "DRAFT"
     roadmap: dict[str, JsonValue] = Field(default_factory=dict)
     chapters: list[ChapterIR] = Field(default_factory=list)
+    foreshadowing_edges: list[ForeshadowingEdge | BackPatchForeshadowingEdge] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+
+    @property
+    def chapter_start(self) -> int:
+        return (
+            self.chapters[0].chapter_no
+            if self.chapters
+            else self.base_world_chapter + 1
+        )
+
+    @property
+    def chapter_end(self) -> int:
+        return (
+            self.chapters[-1].chapter_no if self.chapters else self.base_world_chapter
+        )
 
     def replay_input_sha256(self) -> str:
         return canonical_sha256(self.model_dump(mode="json", exclude={"status"}))
@@ -458,6 +532,27 @@ class ReplayReport(Contract):
     ast_sha256: str | None = None
     base_world_sha256: str | None = None
     blueprint_sha256: str | None = None
+
+
+class BackPatchAttemptResult(Contract):
+    patch_id: Identifier
+    origin_chapter: Positive
+    target_chapter: Positive
+    target_scene_no: Positive | None = None
+    tier: BackPatchTier
+    status: BackPatchStatus
+    affected_chapters: list[int] = Field(default_factory=list)
+    violations_introduced: list[ReplayViolation] = Field(default_factory=list)
+    downgrade_suggestion: str = ""
+
+
+class BackPatchBatchReport(Contract):
+    initial_ast_revision: Positive
+    final_ast_revision: Positive
+    applied_count: Nonnegative
+    rejected_count: Nonnegative
+    results: list[BackPatchAttemptResult]
+    final_replay_report: ReplayReport
 
 
 class WakeupEventSummary(Contract):
