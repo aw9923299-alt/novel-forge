@@ -18,7 +18,7 @@ from .models import (
     VolumeAST,
     WorldEvent,
     WorldState,
-    claim_event_id,
+    claim_unique_id,
 )
 from .storage import RevisionConflictError, VNextStore
 from .world_engine import (
@@ -202,29 +202,45 @@ def _merge_scene_events(
     scene.events.extend(replacements[item.event_id] for item in added)
 
 
-def _latent_entities_are_new(
+def _prepare_latent_plants(
     ast: VolumeAST, state: WorldState, patch: BackPatchDirective
-) -> bool:
-    existing = set(state.props) | set(state.latent_clues)
+) -> BackPatchDirective | None:
+    props, clues = set(state.props), set(state.latent_clues)
     for chapter in ast.chapters:
-        if chapter.chapter_no > patch.target_chapter:
-            break
         for event in chapter.ordered_events():
             if key := _PLANT_OPS.get(event.op):
                 identity = event.payload.get(key)
                 if isinstance(identity, str):
-                    existing.add(identity)
+                    (props if key == "prop_id" else clues).add(identity)
+    occupied = props | clues
+    plants = []
     for event in patch.emitted_events:
         key = _PLANT_OPS.get(event.op)
         identity = event.payload.get(key) if key else None
         if (
             not isinstance(identity, str)
-            or not identity.strip()
-            or identity in existing
+            or not identity
+            or identity != identity.strip()
         ):
-            return False
-        existing.add(identity)
-    return bool(patch.emitted_events)
+            return None
+        if identity in props or (key == "prop_id" and identity in occupied):
+            return None
+        planted = claim_unique_id(identity, occupied)
+        if key == "prop_id":
+            props.add(planted)
+        if planted != identity:
+            # INVARIANT: Existing clues and setup links retain their identities.
+            event = WorldEvent.model_validate(
+                {
+                    **event.model_dump(),
+                    "payload": {**event.payload, key: planted},
+                    "entity_refs": [
+                        ref for ref in event.entity_refs if ref != identity
+                    ],
+                }
+            )
+        plants.append(event)
+    return patch.model_copy(update={"proposed_events": plants}) if plants else None
 
 
 class BackPatchEngine:
@@ -254,13 +270,17 @@ class BackPatchEngine:
         seen = _patch_ids(ast) | prior_ids
         results = []
         for directive in directives:
-            status = self._preflight(
-                ast, base_state, directive, seen, max_patches_per_chapter
-            )
+            status = self._preflight(ast, directive, seen, max_patches_per_chapter)
             seen.add(directive.patch_id)
             if status is not None:
                 results.append(_result(directive, status))
                 continue
+            if directive.tier == "T1_LATENT_ENTITY":
+                prepared = _prepare_latent_plants(ast, base_state, directive)
+                if prepared is None:
+                    results.append(_result(directive, "REJECTED_CONFLICT"))
+                    continue
+                directive = prepared
             ast, replay, result = self._attempt(
                 ast,
                 base_state,
@@ -289,7 +309,7 @@ class BackPatchEngine:
         )
 
     @staticmethod
-    def _preflight(ast, state, directive, seen, quota) -> BackPatchStatus | None:
+    def _preflight(ast, directive, seen, quota) -> BackPatchStatus | None:
         if (
             not ast.chapter_start
             <= directive.target_chapter
@@ -317,12 +337,6 @@ class BackPatchEngine:
             return "REJECTED_QUOTA"
         if directive.tier == "T0_INERT":
             return "REJECTED_CONFLICT" if directive.emitted_events else None
-        if directive.tier == "T1_LATENT_ENTITY":
-            return (
-                None
-                if _latent_entities_are_new(ast, state, directive)
-                else "REJECTED_CONFLICT"
-            )
         return None if directive.emitted_events else "REJECTED_CONFLICT"
 
     @staticmethod
@@ -339,7 +353,7 @@ class BackPatchEngine:
                     "proposed_events": [
                         event.model_copy(
                             update={
-                                "event_id": claim_event_id(event.event_id, occupied)
+                                "event_id": claim_unique_id(event.event_id, occupied)
                             }
                         )
                         for event in directive.emitted_events

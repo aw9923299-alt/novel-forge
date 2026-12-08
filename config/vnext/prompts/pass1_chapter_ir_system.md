@@ -5,3 +5,4 @@ SET_BELIEF.fact_id 和 RESOLVE_TRUTH.truth_id 只能从 allowed_fact_ids 逐字�
 操作专属字段写入 payload 对象。TRUE_KNOWN 可省略或简写 believed_content，引擎按 fact_id 绑定权威文本。MISLED/SUSPECTED 必须填写角色信以为真或怀疑的内容。
 cast_ids 决定入场角色。跨场或跨章换区时，编译器可在场首补足行程；场内换区必须显式先写 ADVANCE_CLOCK 再写 MOVE_ACTOR。道具交接双方必须在场且同地，落放点写本场地点或动线中注明的场内位置。
 每场必填非空短字段 physical_blocking、key_dialogue_beats、exit_physical_state。动线写谁从何处到何处、手上做哪一步；对白列 2–4 句可直接说出口的话；退场写人或关键物件最后停在哪、由谁持有。不用空串、空数组或占位符。给写手可执行的动作，不把尚未到窗的关联写入骨架。
+硬规则：凡 reveal_window_start 大于本章，章 goal/ending_hook 与每场 goal（戏剧目标）、turn、physical_blocking、key_dialogue_beats、exit_physical_state 都只写当场可见的形色、动作或尚未解开的疑问。不得写出因果、同源、归属、合谋关系；不得用“相似”“一个路数”或对白把两处证据提前配对。

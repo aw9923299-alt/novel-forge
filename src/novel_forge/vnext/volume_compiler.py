@@ -38,7 +38,7 @@ from .models import (
     WorldEvent,
     WorldState,
     canonical_sha256,
-    claim_event_id,
+    claim_unique_id,
 )
 from .prompting import (
     DEFAULT_PROMPTS,
@@ -236,7 +236,7 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
 def _claim_chapter_event_ids(chapter: ChapterIR, occupied: set[str]) -> ChapterIR:
     by_sequence = {
         event.seq_in_chapter: event.model_copy(
-            update={"event_id": claim_event_id(event.event_id, occupied)}
+            update={"event_id": claim_unique_id(event.event_id, occupied)}
         )
         for event in chapter.ordered_events()
     }

@@ -154,7 +154,7 @@ class WorldEvent(Contract):
         return self
 
 
-def claim_event_id(requested_id: str, occupied: set[str]) -> str:
+def claim_unique_id(requested_id: str, occupied: set[str]) -> str:
     event_id = requested_id
     suffix = 2
     while event_id in occupied:

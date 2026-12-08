@@ -1,6 +1,9 @@
 """COMPATIBILITY: Lowering projects compiled facts into the existing V2 writer contracts."""
 
 from collections import defaultdict
+import re
+
+from pydantic import BaseModel
 
 from novel_forge.v2.models import (
     BookBlueprint,
@@ -23,6 +26,120 @@ from novel_forge.v2.models import (
 from .models import ChapterIR, DirectorState, SceneIR, WorldState
 
 _MODES = {"setup", "escalation", "reversal", "volume_climax", "finale"}
+
+_ASSERTION = re.compile(
+    r"同源|纹同|火漆同|一个路数|一样|相似|同一(?:处|枚|套|纹)|对(?:上|得上|得起)"
+    r"|黑账|私吞|默许|坐实|合谋|勾结|串通|内应|主谋|不干净|实为|才是|原来是"
+    r"|same (?:source|mark)|conspir|secretly",
+    re.IGNORECASE,
+)
+_TEXT_BOUNDARY = re.compile(r"(?<=[。！？；\n])|(?<=\.)\s+")
+_NOISY_PAIR = re.compile(r"[他的她它与和其在将一是就已曾都也了的过]")
+
+
+class WriterTruthMask:
+    def __init__(self, blueprint: BookBlueprint, chapter: ChapterIR):
+        self.locked_ids = {
+            truth.truth_id
+            for truth in blueprint.ground_truths
+            if truth.early_leak_forbidden
+            and chapter.chapter_no < truth.reveal_window_start
+        }
+        descriptions = {
+            truth.truth
+            for truth in blueprint.ground_truths
+            if truth.truth_id in self.locked_ids and truth.truth.strip()
+        }
+        for scene in chapter.scenes:
+            for patch in scene.back_patch_directives:
+                secrets = patch.must_not_reveal
+                descriptions.update(
+                    text.strip()
+                    for text in ([secrets] if isinstance(secrets, str) else secrets)
+                    if text.strip()
+                )
+        self.literals = sorted(
+            self.locked_ids | descriptions, key=lambda text: (-len(text), text)
+        )
+        self.terms = {
+            text[start : start + 2]
+            for text in descriptions
+            for start in range(len(text) - 1)
+            if text[start : start + 2].isalpha()
+            and not _NOISY_PAIR.search(text[start : start + 2])
+        }
+        self.phrases = {
+            text[start : start + 8]
+            for text in descriptions
+            for start in range(len(text) - 7)
+            if text[start : start + 8].isalpha()
+        }
+
+    def redact_literals(self, text: str) -> str:
+        for literal in self.literals:
+            text = text.replace(literal, "〔略〕")
+        return text
+
+    def hides(self, text: str) -> bool:
+        return (
+            any(literal in text for literal in self.literals)
+            or any(
+                text[index : index + 8] in self.phrases
+                for index in range(len(text) - 7)
+            )
+            or bool(
+                _ASSERTION.search(text)
+                and any(
+                    text[index : index + 2] in self.terms
+                    for index in range(len(text) - 1)
+                )
+            )
+        )
+
+    def text(self, text: str) -> str:
+        if not self.literals or not text:
+            return text
+        parts = []
+        for part in _TEXT_BOUNDARY.split(text):
+            if self.hides(part):
+                parts.append(
+                    "只保留眼前可见的细节。\n"
+                    if part.endswith("\n")
+                    else "只保留眼前可见的细节。"
+                )
+            else:
+                parts.append(part)
+        return "".join(parts)
+
+    def tree(self, value):
+        if isinstance(value, str):
+            return self.text(value)
+        if isinstance(value, list):
+            return [self.tree(item) for item in value]
+        if isinstance(value, dict):
+            return {key: self.tree(item) for key, item in value.items()}
+        return value
+
+    def model[T: BaseModel](self, value: T) -> T:
+        if not self.literals:
+            return value.model_copy(deep=True)
+        return type(value).model_validate(self.tree(value.model_dump(mode="python")))
+
+    def blueprint(self, source: BookBlueprint) -> BookBlueprint:
+        admitted = [
+            truth
+            for truth in source.ground_truths
+            if truth.truth_id not in self.locked_ids
+        ]
+        return self.model(source.model_copy(update={"ground_truths": admitted}))
+
+    def ledger(self, source: StateLedger) -> StateLedger:
+        gaps = {
+            key: gap
+            for key, gap in source.info_gaps.items()
+            if gap.gap_id not in self.locked_ids
+        }
+        return self.model(source.model_copy(update={"info_gaps": gaps}))
 
 
 def world_state_to_v2_ledger(

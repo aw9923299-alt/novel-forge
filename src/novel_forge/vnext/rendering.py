@@ -1,5 +1,8 @@
 """INVARIANT: Only validated locked IR can enter the existing V2 rendering path."""
 
+import re
+from dataclasses import replace
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from novel_forge.v2.context_assembler import ContextAssembler
@@ -15,7 +18,11 @@ from novel_forge.v2.relay_writer import SceneRelayWriter
 from novel_forge.v2.storage import StoryStore
 
 from .director_gate import LockRejectedError, _atomic_text
-from .lowering import chapter_ir_to_v2_plan_and_skeleton, world_state_to_v2_ledger
+from .lowering import (
+    WriterTruthMask,
+    chapter_ir_to_v2_plan_and_skeleton,
+    world_state_to_v2_ledger,
+)
 from .models import (
     ChapterIR,
     Contract,
@@ -57,25 +64,120 @@ _NO_INFERENCE = (
 )
 
 
-def _writer_note(issue: AuditIssue, protected: set[str]) -> AuditIssue:
-    suggestion = issue.suggestion.strip()
-    # SECURITY: Auditor excerpts and disclosure diagnoses can contain the answer key.
-    if (
-        any(
-            word in issue.category.lower()
-            for word in ("剧透", "泄", "披露", "spoiler", "reveal")
-        )
-        or any(word in suggestion for word in ("同源", "幕后真相", "禁泄", "不可披露"))
-        or any(secret in suggestion for secret in protected)
+def _writer_note(issue: AuditIssue, mask: WriterTruthMask) -> AuditIssue:
+    # SECURITY: Return actionable clauses without copying the auditor's answer key.
+    clauses = re.split(r"[。；\n，、]|[.]\s+", issue.suggestion)
+    action = "，".join(
+        part.strip()
+        for part in clauses
+        if part.strip()
+        and not mask.hides(part)
+        and not re.search(r"TRUTH[-_]\w+|揭示窗口|披露窗口|提前泄露|^属|^同源", part)
+    )
+    protected = mask.hides(issue.suggestion) or any(
+        word in issue.category.lower()
+        for word in ("剧透", "泄", "披露", "spoiler", "reveal")
+    )
+    return issue.model_copy(
+        update={
+            "category": "可知信息边界" if protected else issue.category,
+            "excerpt": "",
+            "suggestion": (_NO_INFERENCE if protected else "") + action,
+        }
+    )
+
+
+class _WriterStore:
+    def __init__(
+        self, store: StoryStore, writer_blueprint: BookBlueprint, mask: WriterTruthMask
     ):
-        return issue.model_copy(
-            update={
-                "category": "可知信息边界",
-                "excerpt": "",
-                "suggestion": _NO_INFERENCE,
-            }
+        self.store, self.writer_blueprint, self.mask = store, writer_blueprint, mask
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
+
+    def get_latest_frozen_blueprint(self, book_id, *, blueprint_sha256=None):
+        record = self.store.get_latest_frozen_blueprint(
+            book_id, blueprint_sha256=blueprint_sha256
         )
-    return issue.model_copy(update={"excerpt": ""})
+        return (self.writer_blueprint, record[1]) if record is not None else None
+
+    def get_ledger(self, book_id, chapter_no=None):
+        ledger = self.store.get_ledger(book_id, chapter_no)
+        return self.mask.ledger(ledger) if ledger is not None else None
+
+    def get_volume_arc_freezes(self, book_id):
+        return [
+            item.model_copy(
+                update={"arcs": [self.mask.model(arc) for arc in item.arcs]}
+            )
+            for item in self.store.get_volume_arc_freezes(book_id)
+        ]
+
+
+class _WriterContext(ContextAssembler):
+    def __init__(self, store: _WriterStore, style_anchor_path: Path | None):
+        super().__init__(store, style_anchor_path)
+        self.mask = store.mask
+
+    def build_scene_context(
+        self, book_id, chapter_no, plan, scene_no, prev_scene_prose, next_scene_head
+    ):
+        context = super().build_scene_context(
+            book_id,
+            chapter_no,
+            plan,
+            scene_no,
+            self.mask.text(prev_scene_prose),
+            self.mask.text(next_scene_head),
+        )
+        return replace(
+            context,
+            style_anchor=self.mask.text(context.style_anchor),
+            continuity_slice=self.mask.tree(context.continuity_slice),
+            dynamic_banlist=self.mask.model(context.dynamic_banlist)
+            if context.dynamic_banlist
+            else None,
+        )
+
+
+class _WriterPort:
+    def __init__(self, llm: LLMClient, mask: WriterTruthMask):
+        self.llm, self.mask = llm, mask
+        self.provider = getattr(llm, "provider", "unknown")
+
+    def complete(self, system, user, **options):
+        if self.mask.locked_ids:
+            system += "\n本章只写输入明确列出的可见动作、物件外观与未解疑问。禁止补写来历、归属、比对结论或别人的内幕。"
+        user = re.sub(
+            r"(<original_scene>\n)(.*?)(\n</original_scene>)",
+            lambda match: match[1] + self.mask.text(match[2]) + match[3],
+            user,
+            flags=re.DOTALL,
+        )
+        return self.llm.complete(
+            self.mask.redact_literals(system),
+            self.mask.redact_literals(user),
+            **options,
+        )
+
+
+def _echoes_excerpt(prose: str, excerpt: str) -> bool:
+    if not excerpt:
+        return False
+    if any(
+        len(quote) >= 4 and quote in prose
+        for quote in re.findall(r"“([^”]+)”", excerpt)
+    ):
+        return True
+    return (
+        SequenceMatcher(
+            None, re.sub(r"\W", "", excerpt), re.sub(r"\W", "", prose), autojunk=False
+        )
+        .find_longest_match()
+        .size
+        >= 8
+    )
 
 
 class VolumeRenderer:
@@ -194,11 +296,7 @@ class VolumeRenderer:
         style_anchor_path,
         archive_training_pairs,
     ):
-        writer = SceneRelayWriter(
-            self.v2, self.llm, ContextAssembler(self.v2, style_anchor_path)
-        )
         auditor = ContinuityAuditor(self.v2, self.llm)
-        polisher = ProsePolisher(self.v2, self.llm)
         world = base
         outputs = []
         count = 0
@@ -227,9 +325,7 @@ class VolumeRenderer:
                 previous,
                 after,
                 directory,
-                writer,
                 auditor,
-                polisher,
                 style_anchor_path,
             )
             assert checkpoint.artifact.polished_prose
@@ -267,19 +363,21 @@ class VolumeRenderer:
         previous,
         after,
         directory,
-        writer,
         auditor,
-        polisher,
         style_anchor_path,
     ):
         book, number = after.book_id, chapter.chapter_no
+        mask = WriterTruthMask(self.blueprint, chapter)
         plan, skeleton = chapter_ir_to_v2_plan_and_skeleton(chapter)
+        plan, skeleton = mask.model(plan), mask.model(skeleton)
         journal = directory / f"ch{number:02d}_receipt.json"
         input_hash = canonical_sha256(
             {
                 "chapter": chapter.model_dump(mode="json"),
                 "before": previous.model_dump(mode="json", exclude={"volume_arc_goal"}),
                 "after": after.model_dump(mode="json"),
+                "writer_plan": plan.model_dump(mode="json"),
+                "writer_skeleton": skeleton.model_dump(mode="json"),
                 "style_sha256": canonical_sha256(
                     style_anchor_path.read_text(encoding="utf-8")
                 )
@@ -338,8 +436,14 @@ class VolumeRenderer:
                 raise RevisionConflictError(
                     "existing V2 skeleton differs from the locked IR"
                 )
+            writer_store = _WriterStore(self.v2, mask.blueprint(self.blueprint), mask)
+            writer_port = _WriterPort(self.llm, mask)
+            writer = SceneRelayWriter(
+                self.v2, writer_port, _WriterContext(writer_store, style_anchor_path)
+            )
+            polisher = ProsePolisher(writer_store, writer_port)
             drafts, prose, issues = self._audit_and_polish(
-                chapter, plan, previous, writer, auditor, polisher
+                chapter, plan, previous, writer, auditor, polisher, mask
             )
             raw = "\n\n".join(draft.prose for draft in drafts)
             title = plan.title_candidate.strip()
@@ -372,76 +476,22 @@ class VolumeRenderer:
         )
         return checkpoint
 
-    def _audit_and_polish(self, chapter, plan, previous, writer, auditor, polisher):
+    def _audit_and_polish(
+        self, chapter, plan, previous, writer, auditor, polisher, mask
+    ):
         book, number = previous.book_id, chapter.chapter_no
-        protected = {
-            text
-            for truth in self.blueprint.ground_truths
-            if truth.early_leak_forbidden and number < truth.reveal_window_start
-            for text in (truth.truth, truth.truth_id)
-            if text.strip()
-        }
-        for scene in chapter.scenes:
-            for patch in scene.back_patch_directives:
-                secrets = patch.must_not_reveal
-                protected.update(
-                    item.strip()
-                    for item in ([secrets] if isinstance(secrets, str) else secrets)
-                    if item.strip()
-                )
         drafts = writer.draft_chapter(book, number, plan)
-        issues = auditor.audit(
-            book,
-            plan,
-            previous,
-            "\n\n".join(draft.prose for draft in drafts),
-            final_check=True,
-        )
-        hard = [issue for issue in issues if issue.severity == "critical_continuity"]
-        targets = {issue.scene_no for issue in hard}
-        if hard and (
-            len(targets) > 2 or not targets <= {draft.scene_no for draft in drafts}
-        ):
-            raise ValueError(
-                f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
-            )
-        notes = [_writer_note(issue, protected) for issue in issues]
-        for scene_no in sorted(targets):
-            guidance = "\n".join(
-                dict.fromkeys(
-                    note.suggestion
-                    for note in notes
-                    if note.scene_no == scene_no
-                    and note.severity == "critical_continuity"
-                )
-            )
-            patched = writer.patch_scene(
-                book,
-                number,
-                scene_no,
-                "只修正以下核查问题，遵守锁定骨架与前后场衔接。\n" + guidance,
-                plan=plan,
-                preserve_following=True,
-                expected_drafts=drafts,
-            )
-            drafts = [
-                patched if draft.scene_no == scene_no else draft for draft in drafts
-            ]
-        prose = {}
-        for draft in drafts:
+
+        def polish(draft, warnings=None):
             scene_plan = plan.model_copy(
                 update={"scenes": [plan.scenes[draft.scene_no - 1]]}
             )
-            warnings = [
-                note
-                for note in notes
-                if note.severity != "critical_continuity"
-                and note.scene_no in (None, draft.scene_no)
-            ]
-            prose[draft.scene_no] = polisher.polish(
+            return polisher.polish(
                 book, scene_plan, draft.prose, residual_warnings=warnings
             )
-        if hard:
+
+        prose = {draft.scene_no: polish(draft) for draft in drafts}
+        for round_no in range(3):
             issues = auditor.audit(
                 book,
                 plan,
@@ -449,14 +499,66 @@ class VolumeRenderer:
                 "\n\n".join(prose.values()),
                 final_check=True,
             )
-            remaining = [
-                issue.category
-                for issue in issues
-                if issue.severity == "critical_continuity"
+            hard = [
+                issue for issue in issues if issue.severity == "critical_continuity"
             ]
-            if remaining:
-                raise ValueError(f"第 {number} 章正文定向重写后复审未通过：{remaining}")
-        return drafts, prose, issues
+            if not hard:
+                return drafts, prose, issues
+            targets = {issue.scene_no for issue in hard}
+            if round_no == 2:
+                raise ValueError(
+                    f"第 {number} 章正文定向重写后复审未通过：{[issue.category for issue in hard]}"
+                )
+            if len(targets) > 2 or not targets <= prose.keys():
+                raise ValueError(
+                    f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
+                )
+            dependent = {
+                issue.scene_no + 1
+                for issue in hard
+                if issue.scene_no + 1 in prose
+                and _echoes_excerpt(prose[issue.scene_no + 1], issue.excerpt)
+            }
+            targets |= dependent
+            if len(targets) > 2:
+                raise ValueError(
+                    f"第 {number} 章正文终检未通过：关联场景超过局部重写上限"
+                )
+            for scene_no in sorted(targets):
+                guidance = ["按已更新的前场正文衔接。只修正下面的硬伤，其余内容保留。"]
+                for issue in hard:
+                    if issue.scene_no != scene_no:
+                        continue
+                    if excerpt := mask.redact_literals(issue.excerpt.strip())[:400]:
+                        guidance.append(
+                            "以下原句存在硬伤，必须彻底删除或改写，同义转述也须删去：\n"
+                            + excerpt
+                        )
+                    guidance.append(_writer_note(issue, mask).suggestion)
+                if scene_no in dependent:
+                    guidance.append(
+                        "删除本场对前场被删改细节的复述和推论，仅承接前场新版中仍存在的动作。"
+                    )
+                patched = writer.patch_scene(
+                    book,
+                    number,
+                    scene_no,
+                    "\n".join(guidance),
+                    plan=plan,
+                    preserve_following=True,
+                    expected_drafts=drafts,
+                )
+                drafts[scene_no - 1] = patched
+                prose[scene_no] = polish(
+                    patched,
+                    [
+                        _writer_note(issue, mask)
+                        for issue in issues
+                        if issue.severity != "critical_continuity"
+                        and issue.scene_no in (None, scene_no)
+                    ],
+                )
+        raise AssertionError("unreachable continuity gate")
 
     def _archive(
         self,

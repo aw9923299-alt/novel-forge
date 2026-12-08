@@ -73,8 +73,12 @@ def test_targeted_scene_repair_commits_prior_chapters_and_skips_completed(
                 "沈砚捡起一块灰片。",
                 "石阶浸了雨。",
             ],
-            "scene_patching": ["沈砚拨掉灰片上的砂粒。"],
-            "continuity_audit": [clean, issue, issue if repeat_rejection else clean],
+            "scene_patching": ["沈砚拨掉灰片上的砂粒。", "沈砚把灰片搁回案上。"],
+            "continuity_audit": [
+                clean,
+                issue,
+                *([issue, issue] if repeat_rejection else [clean]),
+            ],
             "prose_polishing": [
                 "岸边的芦苇伏倒。",
                 "账房灯芯暗下去。",
@@ -82,6 +86,8 @@ def test_targeted_scene_repair_commits_prior_chapters_and_skips_completed(
                 "秤盘下伸出半寸红绳。",
                 "他抹去灰片上的砂粒。",
                 "雨点敲在石阶上。",
+                "他抹去灰片上的砂粒，把碎砂扫到案边。",
+                "灰片被他搁回案沿。",
             ],
         }
     )
@@ -107,15 +113,17 @@ def test_targeted_scene_repair_commits_prior_chapters_and_skips_completed(
         == "LOCKED_IR"
     )
     assert story.get_chapter_artifact(ast.book_id, 1).status == "committed"
-    [patch] = [call for call in fake.calls if call[-1] == "scene_patching"]
-    assert "删除这一场" in patch[1]
-    assert secret not in patch[1]
+    patches = [call for call in fake.calls if call[-1] == "scene_patching"]
+    assert len(patches) == (2 if repeat_rejection else 1)
+    assert all("删除这一场" in patch[1] and secret not in patch[1] for patch in patches)
     assert [draft.version for draft in story.get_scene_drafts(ast.book_id, 2)] == [
         1,
-        2,
+        3 if repeat_rejection else 2,
         1,
     ]
-    assert len([call for call in fake.calls if call[-1] == "continuity_audit"]) == 3
+    assert len([call for call in fake.calls if call[-1] == "continuity_audit"]) == (
+        4 if repeat_rejection else 3
+    )
     before = len(fake.calls)
     assert (
         renderer.render(head, base, director, [1], None, True).rendered_chapters == []
