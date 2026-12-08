@@ -165,6 +165,17 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
                         "execute_at_chapter": 3,
                         "visibility": "DIRECT_COLLISION",
                         "rationale": "当着主角扣下盐驳",
+                        "planned_events": [
+                            make_event(
+                                "CHANGE_RELATION",
+                                {
+                                    "source_id": "CHAR-03",
+                                    "target_id": "CHAR-01",
+                                    "stance": "敌对",
+                                },
+                                chapter=3,
+                            ).model_dump(mode="json"),
+                        ],
                     },
                     ensure_ascii=False,
                 )
@@ -261,7 +272,10 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
     ]
     assert len([call for call in fake.calls if call[-1] == "scene_writing"]) == 6
     assert len([call for call in fake.calls if call[-1] == "prose_polishing"]) == 6
-    assert "严禁点破" in story.get_latest_skeleton(book, 1).scenes[0].physical_blocking
+    assert (
+        "严禁角色在此处联想"
+        in story.get_latest_skeleton(book, 1).scenes[0].physical_blocking
+    )
     pairs = [
         SkeletonProsePair.model_validate_json(line)
         for line in (workspace / book / "training_pairs.jsonl")

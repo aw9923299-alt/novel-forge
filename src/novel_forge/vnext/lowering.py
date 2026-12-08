@@ -168,16 +168,11 @@ def _blocking(scene: SceneIR, dialogue: list[str]) -> str:
     if len(dialogue) > 4:
         parts.append("其余对白锚点：" + " / ".join(dialogue[4:]))
     for patch in scene.back_patch_directives:
-        if patch.status == "REJECTED":
+        if patch.status == "REJECTED" or not patch.insertion_instruction.strip():
             continue
-        secret = (
-            patch.must_not_reveal
-            if isinstance(patch.must_not_reveal, str)
-            else "、".join(patch.must_not_reveal)
-        )
-        parts.append(patch.insertion_instruction or patch.rationale)
+        parts.append(patch.insertion_instruction)
         parts.append(
-            f"【静默伏笔：自然融入动作与环境，严禁点破或剧透：{secret or '伏笔的真实用途'}】"
+            "【静默闲笔：仅客观描摹上述物件、痕迹或动作细节，严禁角色在此处联想、比对、推断其背后来源或归属】"
         )
     return "\n".join(part for part in parts if part)
 

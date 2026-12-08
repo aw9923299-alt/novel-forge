@@ -5,7 +5,12 @@ from pathlib import Path
 from novel_forge.v2.context_assembler import ContextAssembler
 from novel_forge.v2.dual_editor import ContinuityAuditor, ProsePolisher
 from novel_forge.v2.llm_port import LLMClient
-from novel_forge.v2.models import BookBlueprint, ChapterArtifact, StateLedger
+from novel_forge.v2.models import (
+    AuditIssue,
+    BookBlueprint,
+    ChapterArtifact,
+    StateLedger,
+)
 from novel_forge.v2.relay_writer import SceneRelayWriter
 from novel_forge.v2.storage import StoryStore
 
@@ -44,6 +49,33 @@ class _RenderCheckpoint(Contract):
     artifact: ChapterArtifact
     scene_prose: dict[int, str]
     draft_versions: dict[int, int]
+
+
+_NO_INFERENCE = (
+    "删除这一场从物件或痕迹推断来历、归属、同源或幕后关联的叙述和对白。"
+    "只保留锁定场景要求的可见细节及必要动作，保留原定退场状态。"
+)
+
+
+def _writer_note(issue: AuditIssue, protected: set[str]) -> AuditIssue:
+    suggestion = issue.suggestion.strip()
+    # SECURITY: Auditor excerpts and disclosure diagnoses can contain the answer key.
+    if (
+        any(
+            word in issue.category.lower()
+            for word in ("剧透", "泄", "披露", "spoiler", "reveal")
+        )
+        or any(word in suggestion for word in ("同源", "幕后真相", "禁泄", "不可披露"))
+        or any(secret in suggestion for secret in protected)
+    ):
+        return issue.model_copy(
+            update={
+                "category": "可知信息边界",
+                "excerpt": "",
+                "suggestion": _NO_INFERENCE,
+            }
+        )
+    return issue.model_copy(update={"excerpt": ""})
 
 
 class VolumeRenderer:
@@ -103,12 +135,18 @@ class VolumeRenderer:
         refused = [
             number
             for number in targets
-            if number not in chapters or chapters[number].lifecycle != "LOCKED_IR"
+            if number not in chapters
+            or chapters[number].lifecycle not in {"LOCKED_IR", "RENDERED_PROSE"}
         ]
         if refused:
             raise ChapterNotLockedError(
                 f"chapters must be LOCKED_IR before render: {refused}"
             )
+        targets = [
+            number
+            for number in targets
+            if chapters[number].lifecycle != "RENDERED_PROSE"
+        ]
         replay = WorldReplayEngine.replay_volume(base, ast, self.blueprint)
         if not replay.is_clean:
             raise LockRejectedError(replay)
@@ -164,9 +202,8 @@ class VolumeRenderer:
         world = base
         outputs = []
         count = 0
-        result = ast.model_copy(deep=True)
-        manifests = dict(result.roadmap.get("rendered_chapters", {}))
-        for chapter in result.chapters:
+        result = ast
+        for chapter in ast.chapters:
             if chapter.chapter_no > targets[-1]:
                 break
             before = world
@@ -201,15 +238,22 @@ class VolumeRenderer:
             outputs.append(path)
             if archive_training_pairs:
                 count += self._archive(chapter, ast, before, checkpoint)
-            chapter.lifecycle = "RENDERED_PROSE"
+            revision = result.model_copy(deep=True)
+            rendered = next(
+                item
+                for item in revision.chapters
+                if item.chapter_no == chapter.chapter_no
+            )
+            rendered.lifecycle = "RENDERED_PROSE"
+            manifests = revision.roadmap.setdefault("rendered_chapters", {})
             manifests[str(chapter.chapter_no)] = canonical_sha256(
                 checkpoint.artifact.polished_prose
             )
-        result.roadmap["rendered_chapters"] = manifests
-        result.ast_revision += 1
-        replay = WorldReplayEngine.replay_volume(base, result, self.blueprint)
-        with self.vnext.compilation_transaction(ast):
-            self.vnext.save_volume_compilation(result, replay)
+            revision.ast_revision += 1
+            replay = WorldReplayEngine.replay_volume(base, revision, self.blueprint)
+            with self.vnext.compilation_transaction(result):
+                self.vnext.save_volume_compilation(revision, replay)
+            result = revision
         return Pass4RenderReport(
             volume_ast=result,
             rendered_chapters=targets,
@@ -294,29 +338,10 @@ class VolumeRenderer:
                 raise RevisionConflictError(
                     "existing V2 skeleton differs from the locked IR"
                 )
-            drafts = writer.draft_chapter(book, number, plan)
+            drafts, prose, issues = self._audit_and_polish(
+                chapter, plan, previous, writer, auditor, polisher
+            )
             raw = "\n\n".join(draft.prose for draft in drafts)
-            issues = auditor.audit(book, plan, previous, raw, final_check=True)
-            hard = [
-                issue for issue in issues if issue.severity == "critical_continuity"
-            ]
-            if hard:
-                raise ValueError(
-                    f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
-                )
-            prose = {}
-            for draft in drafts:
-                scene_plan = plan.model_copy(
-                    update={"scenes": [plan.scenes[draft.scene_no - 1]]}
-                )
-                warnings = [
-                    issue
-                    for issue in issues
-                    if issue.scene_no in (None, draft.scene_no)
-                ]
-                prose[draft.scene_no] = polisher.polish(
-                    book, scene_plan, draft.prose, residual_warnings=warnings
-                )
             title = plan.title_candidate.strip()
             heading = (
                 f"# 第 {number} 章 {title}\n\n" if title else f"# 第 {number} 章\n\n"
@@ -346,6 +371,92 @@ class VolumeRenderer:
             frontier, after, checkpoint.artifact, expected_drafts=drafts
         )
         return checkpoint
+
+    def _audit_and_polish(self, chapter, plan, previous, writer, auditor, polisher):
+        book, number = previous.book_id, chapter.chapter_no
+        protected = {
+            text
+            for truth in self.blueprint.ground_truths
+            if truth.early_leak_forbidden and number < truth.reveal_window_start
+            for text in (truth.truth, truth.truth_id)
+            if text.strip()
+        }
+        for scene in chapter.scenes:
+            for patch in scene.back_patch_directives:
+                secrets = patch.must_not_reveal
+                protected.update(
+                    item.strip()
+                    for item in ([secrets] if isinstance(secrets, str) else secrets)
+                    if item.strip()
+                )
+        drafts = writer.draft_chapter(book, number, plan)
+        issues = auditor.audit(
+            book,
+            plan,
+            previous,
+            "\n\n".join(draft.prose for draft in drafts),
+            final_check=True,
+        )
+        hard = [issue for issue in issues if issue.severity == "critical_continuity"]
+        targets = {issue.scene_no for issue in hard}
+        if hard and (
+            len(targets) > 2 or not targets <= {draft.scene_no for draft in drafts}
+        ):
+            raise ValueError(
+                f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
+            )
+        notes = [_writer_note(issue, protected) for issue in issues]
+        for scene_no in sorted(targets):
+            guidance = "\n".join(
+                dict.fromkeys(
+                    note.suggestion
+                    for note in notes
+                    if note.scene_no == scene_no
+                    and note.severity == "critical_continuity"
+                )
+            )
+            patched = writer.patch_scene(
+                book,
+                number,
+                scene_no,
+                "只修正以下核查问题，遵守锁定骨架与前后场衔接。\n" + guidance,
+                plan=plan,
+                preserve_following=True,
+                expected_drafts=drafts,
+            )
+            drafts = [
+                patched if draft.scene_no == scene_no else draft for draft in drafts
+            ]
+        prose = {}
+        for draft in drafts:
+            scene_plan = plan.model_copy(
+                update={"scenes": [plan.scenes[draft.scene_no - 1]]}
+            )
+            warnings = [
+                note
+                for note in notes
+                if note.severity != "critical_continuity"
+                and note.scene_no in (None, draft.scene_no)
+            ]
+            prose[draft.scene_no] = polisher.polish(
+                book, scene_plan, draft.prose, residual_warnings=warnings
+            )
+        if hard:
+            issues = auditor.audit(
+                book,
+                plan,
+                previous,
+                "\n\n".join(prose.values()),
+                final_check=True,
+            )
+            remaining = [
+                issue.category
+                for issue in issues
+                if issue.severity == "critical_continuity"
+            ]
+            if remaining:
+                raise ValueError(f"第 {number} 章正文定向重写后复审未通过：{remaining}")
+        return drafts, prose, issues
 
     def _archive(
         self,

@@ -172,7 +172,9 @@ def _review_lines(
     for chapter in ast.chapters:
         lines += [f"### 第 {chapter.chapter_no} 章 {_cell(chapter.title)}", ""]
         for scene in chapter.scenes:
-            movements = []
+            movements = (
+                [scene.physical_blocking] if scene.physical_blocking.strip() else []
+            )
             for event in chapter.ordered_events():
                 if event.scene_no != scene.scene_no:
                     continue
@@ -190,10 +192,10 @@ def _review_lines(
                         f"{event.payload.get('prop_id')}：{source} → {target}"
                     )
             lines.append(
-                f"- 场 {scene.scene_no} · {_cell(scene.location or scene.region)} · 退场 {_cell(scene.exit_state)}"
+                f"- 场 {scene.scene_no} · {_cell(scene.location or scene.region)} · 退场 {_cell(scene.exit_physical_state.strip() or scene.exit_state)}"
             )
             lines.append(
-                f"  - 动线 {_cell('；'.join(movements))} · 对白 {_cell(' / '.join(scene.key_dialogue))}"
+                f"  - 动线 {_cell('；'.join(movements))} · 对白 {_cell(' / '.join(scene.key_dialogue_beats or scene.key_dialogue))}"
             )
         if not chapter.scenes:
             lines.append("- 本章暂无场次。")

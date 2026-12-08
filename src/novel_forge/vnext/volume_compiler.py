@@ -39,7 +39,13 @@ from .models import (
     WorldState,
     canonical_sha256,
 )
-from .prompting import DEFAULT_PROMPTS, parse_output, render_prompt, validation_detail
+from .prompting import (
+    DEFAULT_PROMPTS,
+    normalize_event_payload,
+    parse_output,
+    render_prompt,
+    validation_detail,
+)
 from .reconciler import LLMChapterReconciler
 from .rendering import VolumeRenderer
 from .storage import InMemoryVNextStore, RevisionConflictError, VNextStore
@@ -70,49 +76,6 @@ class _Selection(Contract):
     reason: str
 
 
-_EVENT_PAYLOAD_KEYS = {
-    "MOVE_ACTOR": {"location"},
-    "TRANSFER_PROP": {
-        "prop_id",
-        "from_holder_id",
-        "from_location",
-        "to_holder_id",
-        "to_location",
-    },
-    "MUTATE_RESOURCE": {"owner_id", "resource_key", "delta"},
-    "SET_BELIEF": {"holder_id", "fact_id", "stance", "believed_content", "confidence"},
-    "CHANGE_RELATION": {"source_id", "target_id", "stance"},
-    "ADVANCE_CLOCK": {"elapsed_days_delta", "current_date"},
-    "PLANT_LATENT_CLUE": {
-        "clue_id",
-        "surface_desc",
-        "location",
-        "holder_id",
-        "fact_id",
-    },
-    "PLANT_LATENT_PROP": {"prop_id", "name", "holder_id", "location", "condition"},
-    "ACTOR_STATUS": {"status"},
-    "RESOLVE_TRUTH": {"truth_id", "clue_id"},
-}
-
-
-def _normalize_event_payload(item):
-    if (
-        not isinstance(item, dict)
-        or "payload" in item
-        or not isinstance(op := item.get("op"), str)
-    ):
-        return item
-    flat_keys = item.keys() - WorldEvent.model_fields.keys()
-    if not flat_keys or not flat_keys <= _EVENT_PAYLOAD_KEYS.get(op, set()):
-        return item
-    # COMPATIBILITY: Restore the wire shape without changing any operation values.
-    return {
-        **{key: val for key, val in item.items() if key not in flat_keys},
-        "payload": {key: val for key, val in item.items() if key in flat_keys},
-    }
-
-
 class _GeneratedChapter(ChapterIR):
     @model_validator(mode="before")
     @classmethod
@@ -132,7 +95,7 @@ class _GeneratedChapter(ChapterIR):
             ):
                 normalized_scenes.append(scene)
                 continue
-            normalized = [_normalize_event_payload(item) for item in events]
+            normalized = [normalize_event_payload(item) for item in events]
             normalized_scenes.append({**scene, "events": normalized})
             for item in normalized:
                 event = WorldEvent.model_validate(item)
@@ -150,7 +113,7 @@ class _GeneratedChapter(ChapterIR):
             return value
         retained = []
         for raw in flat:
-            item = _normalize_event_payload(raw)
+            item = normalize_event_payload(raw)
             event = WorldEvent.model_validate(item)
             mirror = scoped.get(event.event_id)
             if mirror is None:
@@ -633,6 +596,27 @@ class VolumeCompiler:
                 ):
                     raise ValueError("骨架包含禁泄窗内的真相")
                 chapter = _attach_offscreen(chapter, due_events)
+                for scene in chapter.scenes:
+                    missing = [
+                        field
+                        for field, present in (
+                            ("physical_blocking", scene.physical_blocking.strip()),
+                            ("exit_physical_state", scene.exit_physical_state.strip()),
+                            (
+                                "key_dialogue_beats",
+                                2 <= len(scene.key_dialogue_beats) <= 4
+                                and all(
+                                    beat.strip() for beat in scene.key_dialogue_beats
+                                ),
+                            ),
+                        )
+                        if not present
+                    ]
+                    if missing:
+                        raise ValueError(
+                            f"scenes[{scene.scene_no - 1}] 必须填写 "
+                            + "、".join(missing)
+                        )
                 chapter = elaborate_chapter_ir(chapter, world, self.blueprint)
                 chapter_ir_to_v2_plan_and_skeleton(chapter)
                 trial = VolumeAST.model_validate(

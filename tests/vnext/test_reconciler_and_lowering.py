@@ -82,7 +82,7 @@ def test_t2_reconciler_fixes_two_chapters_and_never_dispatches_for_three(
         assert "adjacent_boundaries" in fake.calls[0][1]
 
 
-def test_lowering_keeps_pov_physical_blocking_and_secret_instruction(
+def test_lowering_keeps_pov_and_blocking_without_spoiler_text(
     slice2_volume,
     tide_blueprint,
     make_patch,
@@ -110,11 +110,11 @@ def test_lowering_keeps_pov_physical_blocking_and_secret_instruction(
     for piece in (
         "绳结下",
         "绳结后留一粒红砂",
-        "【静默伏笔",
-        "红砂指向密门",
-        "真相牌文",
+        "【静默闲笔",
     ):
         assert piece in lunar.physical_blocking
+    assert "红砂指向密门" not in skeleton.model_dump_json()
+    assert "真相牌文" not in skeleton.model_dump_json()
     world.epistemic_edges[epistemic_key("CHAR-03", "GT-01")] = EpistemicEdge(
         holder_id="CHAR-03",
         fact_id="GT-01",

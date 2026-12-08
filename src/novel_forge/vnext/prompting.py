@@ -7,6 +7,8 @@ from string import Template
 
 from pydantic import BaseModel, ValidationError
 
+from .models import WorldEvent
+
 _CHECKOUT = Path(__file__).resolve().parents[3] / "config" / "vnext"
 VNEXT_CONFIG = (
     _CHECKOUT
@@ -14,6 +16,48 @@ VNEXT_CONFIG = (
     else Path(sys.prefix) / "share/novel-forge/config/vnext"
 )
 DEFAULT_PROMPTS = VNEXT_CONFIG / "prompts"
+
+_EVENT_PAYLOAD_KEYS = {
+    "MOVE_ACTOR": {"location"},
+    "TRANSFER_PROP": {
+        "prop_id",
+        "from_holder_id",
+        "from_location",
+        "to_holder_id",
+        "to_location",
+    },
+    "MUTATE_RESOURCE": {"owner_id", "resource_key", "delta"},
+    "SET_BELIEF": {"holder_id", "fact_id", "stance", "believed_content", "confidence"},
+    "CHANGE_RELATION": {"source_id", "target_id", "stance"},
+    "ADVANCE_CLOCK": {"elapsed_days_delta", "current_date"},
+    "PLANT_LATENT_CLUE": {
+        "clue_id",
+        "surface_desc",
+        "location",
+        "holder_id",
+        "fact_id",
+    },
+    "PLANT_LATENT_PROP": {"prop_id", "name", "holder_id", "location", "condition"},
+    "ACTOR_STATUS": {"status"},
+    "RESOLVE_TRUTH": {"truth_id", "clue_id"},
+}
+
+
+def normalize_event_payload(item):
+    if (
+        not isinstance(item, dict)
+        or "payload" in item
+        or not isinstance(op := item.get("op"), str)
+    ):
+        return item
+    flat_keys = item.keys() - WorldEvent.model_fields.keys()
+    if not flat_keys or not flat_keys <= _EVENT_PAYLOAD_KEYS.get(op, set()):
+        return item
+    # COMPATIBILITY: Restore the wire shape without changing any operation values.
+    return {
+        **{key: val for key, val in item.items() if key not in flat_keys},
+        "payload": {key: val for key, val in item.items() if key in flat_keys},
+    }
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:

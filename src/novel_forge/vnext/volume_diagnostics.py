@@ -165,7 +165,7 @@ class VolumeDiagnosticScanner:
             if identity.startswith("longline:"):
                 continue
             for number, scene_no in placements:
-                if any(
+                if number == volume_ast.chapter_end or any(
                     payoff > number
                     for payoff in all_payoffs[identity] | edges[number, identity]
                 ):
@@ -243,6 +243,10 @@ class _DirectiveEnvelope(Contract):
     directives: list[BackPatchDirective]
 
 
+class _PatchDirectionError(ValueError):
+    pass
+
+
 def _unique_keys(pairs):
     result = {}
     for key, value in pairs:
@@ -267,6 +271,15 @@ def _parse_directives(text: str) -> list[BackPatchDirective]:
         for patch in envelope.directives
     ):
         raise ValueError("directives must be pending proposals without audit fields")
+    invalid = [
+        f"directives[{index}] ({patch.origin_chapter}->{patch.target_chapter})"
+        for index, patch in enumerate(envelope.directives)
+        if patch.target_chapter >= patch.origin_chapter
+    ]
+    if invalid:
+        raise _PatchDirectionError(
+            "target_chapter 必须严格小于 origin_chapter：" + "、".join(invalid)
+        )
     return envelope.directives
 
 
@@ -385,6 +398,8 @@ class ForeshadowingCompiler:
                 f"{'.'.join(map(str, item['loc']))} {item['type']}" for item in entries
             )
             return None, receipt, detail[:240]
+        except _PatchDirectionError as error:
+            return None, receipt, str(error)[:240]
         except (ValueError, RecursionError):
             return None, receipt, "JSON 结构无效"
         receipt.validation = "VALID"

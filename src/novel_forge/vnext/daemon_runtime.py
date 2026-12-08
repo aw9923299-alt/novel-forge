@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator, model_validator
 
 from novel_forge.v2.llm_port import LLMClient
 from novel_forge.v2.models import BookBlueprint
@@ -25,7 +25,13 @@ from .models import (
     WorldState,
     canonical_sha256,
 )
-from .prompting import DEFAULT_PROMPTS, parse_output, render_prompt, validation_detail
+from .prompting import (
+    DEFAULT_PROMPTS,
+    normalize_event_payload,
+    parse_output,
+    render_prompt,
+    validation_detail,
+)
 from .storage import VNextStore
 from .world_engine import FogOfWarProjector, WorldEngine
 
@@ -201,7 +207,7 @@ class DaemonArbitrator:
                 )
                 return ArbitrationDecision(
                     status=status,
-                    reason=f"事件 {index} 未通过 {code}，请缩减或修改该动作。",
+                    reason=f"planned_events[{index - 1}].payload 未通过 {code}，请缩减或修改该动作。",
                 )
         return ArbitrationDecision(
             status="ACCEPTED_OFFSCREEN" if covert else "ACCEPTED_COLLISION"
@@ -212,8 +218,25 @@ class _Move(Contract):
     execute_at_chapter: Positive
     visibility: DaemonVisibility
     rationale: str
-    planned_events: list[WorldEvent] = Field(default_factory=list)
+    planned_events: list[WorldEvent] = Field(min_length=1, max_length=2)
     observable_tell: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _strip_response_format_marker(cls, value):
+        if isinstance(value, dict) and value.get("type") == "json_object":
+            # COMPATIBILITY: DeepSeek can echo its transport response format.
+            return {key: item for key, item in value.items() if key != "type"}
+        return value
+
+    @field_validator("planned_events", mode="before")
+    @classmethod
+    def _normalize_payloads(cls, value):
+        return (
+            [normalize_event_payload(item) for item in value]
+            if isinstance(value, list)
+            else value
+        )
 
 
 class DaemonRuntime:
@@ -285,10 +308,20 @@ class DaemonRuntime:
                     else text
                 )
 
-            retry = ""
+            scope = {
+                "actor_ids": [view.actor.actor_id],
+                "prop_ids": sorted(view.controlled_props),
+                "faction_ids": [view.public_faction.faction_id]
+                if view.public_faction
+                else [],
+                "fact_ids": sorted(edge.fact_id for edge in view.beliefs),
+            }
+            retry = None
             for number in range(1, 2 + min(max(max_retries, 0), 1)):
                 context = {
                     "fog": view.model_dump(mode="json"),
+                    "controlled_resource_balances": view.controlled_resources,
+                    "legal_entity_ids": scope,
                     "objective": safe(daemon.objective),
                     "constraints": [safe(text) for text in daemon.constraints],
                     "trigger": trigger,
@@ -339,19 +372,31 @@ class DaemonRuntime:
                     call_evidence=evidence,
                     **proposal_data,
                 )
-                decision = (
-                    self.arbitrator.arbitrate(
+                if not proposal_data:
+                    decision = ArbitrationDecision(
+                        status="REJECTED_INVALID", reason="提案 JSON 校验失败。"
+                    )
+                elif any(
+                    event.op == "MUTATE_RESOURCE"
+                    and (
+                        event.payload.get("owner_id") != view.actor.actor_id
+                        or event.payload.get("resource_key")
+                        not in view.controlled_resources
+                    )
+                    for event in proposal.planned_events
+                ):
+                    decision = ArbitrationDecision(
+                        status="REJECTED_RESOURCE",
+                        reason="MUTATE_RESOURCE.payload.owner_id / resource_key 必须是自身及列出的可控资源。",
+                    )
+                else:
+                    decision = self.arbitrator.arbitrate(
                         proposal,
                         world_state,
                         blueprint,
                         chapter_no,
                         volume_ast.chapter_end,
                     )
-                    if proposal_data
-                    else ArbitrationDecision(
-                        status="REJECTED_INVALID", reason="提案 JSON 校验失败。"
-                    )
-                )
                 proposal.decision = decision
                 proposal.arbitration_status = (
                     "ACCEPTED" if decision.accepted else "REJECTED"
@@ -372,10 +417,10 @@ class DaemonRuntime:
                     break
                 if transport_failed:
                     break
-                retry = (
-                    decision.reason
-                    if proposal_data
-                    else f"{decision.reason} {evidence.get('validation', '')}"
-                )
+                retry = {
+                    "status": decision.status,
+                    "reason": safe(decision.reason),
+                    "field_errors": safe(str(evidence.get("validation", ""))),
+                }
             director_state.last_triggered_chapter[daemon.daemon_id] = chapter_no
         return records

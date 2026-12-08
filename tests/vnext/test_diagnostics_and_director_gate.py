@@ -152,8 +152,10 @@ def test_pass2_caps_rounds_and_stops_when_nothing_applies(
 ):
     ast, base = slice2_volume(10)
     ast.chapters[-1].payoff_ids_resolved = ["unfilled"]
+    if all_rejected:
+        ast.chapters[0].lifecycle = "LOCKED_IR"
     patches = [
-        make_patch(f"p-{n}", target=10 if all_rejected else n + 1, origin=10)
+        make_patch(f"p-{n}", target=1 if all_rejected else n + 1, origin=10)
         for n in range(1, 4)
     ]
     fake = FakeLLMClient(
