@@ -1,0 +1,3101 @@
+[
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "attention-relay",
+    "version": 2,
+    "family": "ATTENTION",
+    "name": "注意力因由接力",
+    "narrative_problem": "多物体描写失去焦点",
+    "desired_reader_effect": "读者随人物自然发现关键信息",
+    "abstract_mechanism": "让前一观察触发人物的下一次注意，而非并列罗列景物。",
+    "prerequisites": [
+      "POV人物能感知连续线索",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "POV人物能感知连续线索",
+      "当前叙事问题涉及：多物体描写失去焦点"
+    ],
+    "contraindications": [
+      "需要刻意迷失方向或全知概览",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "description",
+        "investigation"
+      ],
+      "pov": [
+        "limited",
+        "first_person"
+      ],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "先定感知起点和终点，再在两者间安排触发物",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；先定感知起点和终点，再在两者间安排触发物。实现目标：读者随人物自然发现关键信息。",
+    "prose_realization_guidance": "用声音、动作或遮挡推动目光移动，每次转移保留原因",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "pov-filtered-description"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "观察次序可复述，终点信息被自然突出"
+    ],
+    "failure_modes": [
+      "每句都写看见或镜头无因跳跃",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：观察次序可复述，终点信息被自然突出。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每句都写看见或镜头无因跳跃。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删去无关观察，为必要转移补一个可感知触发",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "object-escalation",
+    "version": 2,
+    "family": "ATTENTION",
+    "name": "物件意义递进",
+    "narrative_problem": "道具出现多次但没有叙事增量",
+    "desired_reader_effect": "熟悉物件逐步积累压力或意义",
+    "abstract_mechanism": "同一物件再次出现时改变其状态、归属或人物对它的理解。",
+    "prerequisites": [
+      "计划已有可再次遇到的物件",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已有可再次遇到的物件",
+      "当前叙事问题涉及：道具出现多次但没有叙事增量"
+    ],
+    "contraindications": [
+      "重复物件只用于维持场景定位",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "recurrence"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "明确每次出现增加哪一种已授权的意义",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；明确每次出现增加哪一种已授权的意义。实现目标：熟悉物件逐步积累压力或意义。",
+    "prose_realization_guidance": "第一次给用途，再让后续状态变化对应人物处境",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "每次回现都增加可指出的信息"
+    ],
+    "failure_modes": [
+      "物件被强行象征化或凭空获得规则",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：每次回现都增加可指出的信息。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：物件被强行象征化或凭空获得规则。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "保留原物件事实，删重复说明并突出已有变化",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "action-causal-relay",
+    "version": 2,
+    "family": "ACTION",
+    "name": "动作因果接力",
+    "narrative_problem": "动作虽多却互不影响",
+    "desired_reader_effect": "读者能跟上危险如何传递",
+    "abstract_mechanism": "前一动作的物理结果成为后一动作的条件或障碍。",
+    "prerequisites": [
+      "计划包含至少两个相互影响的动作",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划包含至少两个相互影响的动作",
+      "当前叙事问题涉及：动作虽多却互不影响"
+    ],
+    "contraindications": [
+      "蒙太奇只需概括过程",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "action",
+        "chase"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "标明行动结果如何收窄下一步选择",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；标明行动结果如何收窄下一步选择。实现目标：读者能跟上危险如何传递。",
+    "prose_realization_guidance": "按动作、接触结果、应对的顺序组织谓语",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "spatial-anchor",
+        "exchange-response-cost"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "后续动作离不开前一步结果"
+    ],
+    "failure_modes": [
+      "把同时发生的事误写成因果或无限加动作",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：后续动作离不开前一步结果。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：把同时发生的事误写成因果或无限加动作。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删掉无结果动作并补足关键因果连接",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "spatial-anchor",
+    "version": 2,
+    "family": "ACTION",
+    "name": "空间锚点约束",
+    "narrative_problem": "交战位置与通路难以想象",
+    "desired_reader_effect": "读者知道谁能威胁谁以及退路在哪里",
+    "abstract_mechanism": "用少量稳定参照物约束人物相对位置、距离和可达路线。",
+    "prerequisites": [
+      "场景有位置变化且空间事实已知",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "场景有位置变化且空间事实已知",
+      "当前叙事问题涉及：交战位置与通路难以想象"
+    ],
+    "contraindications": [
+      "梦境故意不遵循稳定空间",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "movement",
+        "combat"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选两个必要锚点和一个阻碍，绑定已知场景",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选两个必要锚点和一个阻碍，绑定已知场景。实现目标：读者知道谁能威胁谁以及退路在哪里。",
+    "prose_realization_guidance": "换位时更新相对位置，避开无功能的方位清单",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "关键攻击和逃离路径在空间上可成立"
+    ],
+    "failure_modes": [
+      "方向堆积或角色无过渡瞬移",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：关键攻击和逃离路径在空间上可成立。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：方向堆积或角色无过渡瞬移。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "在第一处失联动作前补一条位置关系",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "exchange-response-cost",
+    "version": 2,
+    "family": "ACTION",
+    "name": "攻防回应代价",
+    "narrative_problem": "战斗成为轮流展示招式",
+    "desired_reader_effect": "每次交换都有风险与损耗",
+    "abstract_mechanism": "攻势引出针对性回应，回应保住一项利益但付出另一项成本。",
+    "prerequisites": [
+      "双方目标和可用资源在计划中明确",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "双方目标和可用资源在计划中明确",
+      "当前叙事问题涉及：战斗成为轮流展示招式"
+    ],
+    "contraindications": [
+      "单方瞬间结束且没有交换空间",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "combat"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "只使用已授权的伤势、资源和位置代价",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；只使用已授权的伤势、资源和位置代价。实现目标：每次交换都有风险与损耗。",
+    "prose_realization_guidance": "写回应为什么有效，再写未能同时守住的东西",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "至少一轮交换改变后续可选行动"
+    ],
+    "failure_modes": [
+      "每击必流血或代价未影响后文",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：至少一轮交换改变后续可选行动。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每击必流血或代价未影响后文。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "把泛化受伤改为已有资源或位置上的具体限制",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "tactical-purpose-break",
+    "version": 2,
+    "family": "ACTION",
+    "name": "招式目的与破局",
+    "narrative_problem": "招式名掩盖了行动逻辑",
+    "desired_reader_effect": "读者理解聪明的选择如何改变局面",
+    "abstract_mechanism": "先让行动暴露具体目的，再通过已建立限制中的不同用法破局。",
+    "prerequisites": [
+      "计划已给出胜负转折及其规则依据",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已给出胜负转折及其规则依据",
+      "当前叙事问题涉及：招式名掩盖了行动逻辑"
+    ],
+    "contraindications": [
+      "转折依赖未授权的新能力",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "combat"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "冻结破局结果，只设计目的显现的先后",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；冻结破局结果，只设计目的显现的先后。实现目标：读者理解聪明的选择如何改变局面。",
+    "prose_realization_guidance": "用对方被迫改变的动作显示招式目的",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "martial-intent-consequence"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "破局可回溯到先前已知条件"
+    ],
+    "failure_modes": [
+      "事后临时添加规则或解释压过交锋",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：破局可回溯到先前已知条件。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：事后临时添加规则或解释压过交锋。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "把规则提醒前置到已有线索，缩短胜后说明",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "indirect-mastery",
+    "version": 2,
+    "family": "WUXIA_XUANHUAN",
+    "name": "实力差距的间接尺度",
+    "narrative_problem": "强者只能靠形容词宣称强大",
+    "desired_reader_effect": "无需夸赞也能感到实力差距",
+    "abstract_mechanism": "用受限一方的预备动作失效、旁观者的具体反应或环境余波显示差距。",
+    "prerequisites": [
+      "已授权实力关系且POV能观察后果",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "已授权实力关系且POV能观察后果",
+      "当前叙事问题涉及：强者只能靠形容词宣称强大"
+    ],
+    "contraindications": [
+      "需要隐瞒真实强弱或反应者无判断依据",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "comparison",
+        "power_display"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选一个可信比较尺度，不能创造境界事实",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选一个可信比较尺度，不能创造境界事实。实现目标：无需夸赞也能感到实力差距。",
+    "prose_realization_guidance": "减少强者自述，用对手纠正预期的动作承接",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "social-refraction"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "差距从可观察后果推得而非作者宣布"
+    ],
+    "failure_modes": [
+      "人人震惊、天地异象泛滥或配角集体降智",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：差距从可观察后果推得而非作者宣布。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：人人震惊、天地异象泛滥或配角集体降智。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "替换空泛惊叹为一次有专业依据的策略收缩",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "subtext-pressure",
+    "version": 2,
+    "family": "DIALOGUE",
+    "name": "潜台词压力",
+    "narrative_problem": "人物把动机全部说出",
+    "desired_reader_effect": "读者感到话外的欲望与防备",
+    "abstract_mechanism": "表面话题保持可说性，真实诉求通过回避、用词和行动泄露。",
+    "prerequisites": [
+      "人物存在不宜直说但已知的诉求",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "人物存在不宜直说但已知的诉求",
+      "当前叙事问题涉及：人物把动机全部说出"
+    ],
+    "contraindications": [
+      "急救指令或明确协作需要直白信息",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "dialogue",
+        "negotiation"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "分开可说话题和隐含诉求，保持知识边界",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；分开可说话题和隐含诉求，保持知识边界。实现目标：读者感到话外的欲望与防备。",
+    "prose_realization_guidance": "让动作或迟疑与字面意思产生有限张力",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "answer-adjacent",
+        "dialogue-power-transfer"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "隐含诉求有至少两处可定位线索"
+    ],
+    "failure_modes": [
+      "所有台词都隐晦导致无法理解行动",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：隐含诉求有至少两处可定位线索。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：所有台词都隐晦导致无法理解行动。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "保留一条明确信息，只把敏感动机藏入回应",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "answer-adjacent",
+    "version": 2,
+    "family": "DIALOGUE",
+    "name": "答非所问的受压选择",
+    "narrative_problem": "问答只用于机械传递信息",
+    "desired_reader_effect": "读者从回避看见人物关切",
+    "abstract_mechanism": "回答紧邻问题却转向人物更想守住的信息或关系。",
+    "prerequisites": [
+      "人物有回避理由且问题有压力",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "人物有回避理由且问题有压力",
+      "当前叙事问题涉及：问答只用于机械传递信息"
+    ],
+    "contraindications": [
+      "读者尚不知道最基本的情境",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "questioning"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "保留问题的核心，确定回避造成的已授权后果",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；保留问题的核心，确定回避造成的已授权后果。实现目标：读者从回避看见人物关切。",
+    "prose_realization_guidance": "用回答内容或动作解释回避方向，不解释全部动机",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "回避与人物目标相关，提问者能作出回应"
+    ],
+    "failure_modes": [
+      "随机抖机灵或永远不给必要答案",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：回避与人物目标相关，提问者能作出回应。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：随机抖机灵或永远不给必要答案。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "补足一个能推动行动的事实并保留敏感空缺",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "dialogue-power-transfer",
+    "version": 2,
+    "family": "DIALOGUE",
+    "name": "对话权力换手",
+    "narrative_problem": "争执双方轮流发表观点却不改变局面",
+    "desired_reader_effect": "读者感觉谈判筹码在移动",
+    "abstract_mechanism": "通过谁能提问、拒答、定价或结束对话体现控制权变化。",
+    "prerequisites": [
+      "双方有不同筹码和可选择的回应",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "双方有不同筹码和可选择的回应",
+      "当前叙事问题涉及：争执双方轮流发表观点却不改变局面"
+    ],
+    "contraindications": [
+      "纯信息告知或无选择余地的服从",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "negotiation"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定计划中的筹码与最终决策，不额外创造承诺",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定计划中的筹码与最终决策，不额外创造承诺。实现目标：读者感觉谈判筹码在移动。",
+    "prose_realization_guidance": "在换手处改变句长、称谓或谁来收尾",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "可指出控制权变化前后的具体话语行为"
+    ],
+    "failure_modes": [
+      "用喊声大小替代筹码或角色语气同质化",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：可指出控制权变化前后的具体话语行为。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：用喊声大小替代筹码或角色语气同质化。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "让一次拒答或条件回应承担转折并恢复各自口吻",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "behavior-inference",
+    "version": 2,
+    "family": "CHARACTERIZATION",
+    "name": "行为替代性格说明",
+    "narrative_problem": "性格标签与实际行为脱节",
+    "desired_reader_effect": "读者自行判断人物特质",
+    "abstract_mechanism": "让有代价的小行为承载性格信息，说明只补必要误差。",
+    "prerequisites": [
+      "场景允许角色作出可观察选择",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "场景允许角色作出可观察选择",
+      "当前叙事问题涉及：性格标签与实际行为脱节"
+    ],
+    "contraindications": [
+      "必须概括跨越很长时间的习惯",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "character_action"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选择能服务当前目标的行为而非插入履历",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选择能服务当前目标的行为而非插入履历。实现目标：读者自行判断人物特质。",
+    "prose_realization_guidance": "写动作及其成本，删紧随其后的同义性格标签",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "读者能依据行为给出有证据的判断"
+    ],
+    "failure_modes": [
+      "琐碎动作堆积或一种动作代表全部性格",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：读者能依据行为给出有证据的判断。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：琐碎动作堆积或一种动作代表全部性格。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "保留最有选择性的动作并去掉重复解释",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "choice-exposes-value",
+    "version": 2,
+    "family": "CHARACTERIZATION",
+    "name": "受限选择显价值",
+    "narrative_problem": "人物价值观只存在于宣言",
+    "desired_reader_effect": "读者理解人物真正优先什么",
+    "abstract_mechanism": "在既定互斥利益间突出人物选择及其放弃项。",
+    "prerequisites": [
+      "计划已有真实取舍且人物拥有行动权",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已有真实取舍且人物拥有行动权",
+      "当前叙事问题涉及：人物价值观只存在于宣言"
+    ],
+    "contraindications": [
+      "没有任何可选项或强行制造道德考试",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "choice"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "只显化已有取舍，不能替计划改变决定",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；只显化已有取舍，不能替计划改变决定。实现目标：读者理解人物真正优先什么。",
+    "prose_realization_guidance": "把被放弃的利益写得具体，再落实选择动作",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "选择与所失利益同时可定位"
+    ],
+    "failure_modes": [
+      "另一选项被写成明显愚蠢以消除代价",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：选择与所失利益同时可定位。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：另一选项被写成明显愚蠢以消除代价。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "恢复被舍选项的合理性，删自我总结",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "social-refraction",
+    "version": 2,
+    "family": "CHARACTERIZATION",
+    "name": "他人反应折射人物",
+    "narrative_problem": "人物魅力靠叙述者评价",
+    "desired_reader_effect": "读者从差异化反应认识人物",
+    "abstract_mechanism": "不同关系与经验的观察者对同一行为作出不同反应。",
+    "prerequisites": [
+      "在场者身份、知识及关系已明确",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "在场者身份、知识及关系已明确",
+      "当前叙事问题涉及：人物魅力靠叙述者评价"
+    ],
+    "contraindications": [
+      "只有单一POV且旁人反应不可感知",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "social_interaction"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选择一个有资格判断的他人及其利益差异",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选择一个有资格判断的他人及其利益差异。实现目标：读者从差异化反应认识人物。",
+    "prose_realization_guidance": "只呈现可见反应，避免越界写他人内心",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "反应差异可由角色立场解释"
+    ],
+    "failure_modes": [
+      "全员赞叹或旁观者成为播报员",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：反应差异可由角色立场解释。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：全员赞叹或旁观者成为播报员。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删同质评价，保留一个有代价的态度变化",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "emotional-residue",
+    "version": 2,
+    "family": "EMOTION",
+    "name": "情绪残留",
+    "narrative_problem": "场景一换人物情绪归零",
+    "desired_reader_effect": "读者感到经历留在人物身上",
+    "abstract_mechanism": "上一事件的情绪通过后续注意偏向、动作迟滞或误读延续。",
+    "prerequisites": [
+      "前一情绪事件与当前时间相近",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "前一情绪事件与当前时间相近",
+      "当前叙事问题涉及：场景一换人物情绪归零"
+    ],
+    "contraindications": [
+      "已明确长时间消解或人物需要真实恢复",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "aftermath"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定已发生事件，只保留影响当前行动的一项残留",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定已发生事件，只保留影响当前行动的一项残留。实现目标：读者感到经历留在人物身上。",
+    "prose_realization_guidance": "用一个习惯偏移代替反复回忆原场景",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "behavior-inference"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "当前表现能回溯至上一情绪触发"
+    ],
+    "failure_modes": [
+      "残留反复复述旧事拖慢新场景",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：当前表现能回溯至上一情绪触发。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：残留反复复述旧事拖慢新场景。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "压缩回忆，把情绪移到当前行动的一处偏差",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "restraint-release",
+    "version": 2,
+    "family": "EMOTION",
+    "name": "压抑与释放",
+    "narrative_problem": "情绪一直高喊而缺少变化",
+    "desired_reader_effect": "读者感到释放有重量",
+    "abstract_mechanism": "先让人物因明确约束压住表达，再在约束变化时释放有限情绪。",
+    "prerequisites": [
+      "人物有压抑理由且计划允许释放",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "人物有压抑理由且计划允许释放",
+      "当前叙事问题涉及：情绪一直高喊而缺少变化"
+    ],
+    "contraindications": [
+      "急迫行动不允许长时内心积累",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "emotion"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "标清约束解除点，保持人物表达习惯",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；标清约束解除点，保持人物表达习惯。实现目标：读者感到释放有重量。",
+    "prose_realization_guidance": "压抑写在控制动作中，释放只选最有分量的一处",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "sentence-pulse"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "释放前后有可观察表达差异"
+    ],
+    "failure_modes": [
+      "无故憋情绪或突然人格变形",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：释放前后有可观察表达差异。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：无故憋情绪或突然人格变形。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "补足压抑动机，将过强宣泄调回人物可接受方式",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "delayed-satisfaction",
+    "version": 2,
+    "family": "SUSPENSE",
+    "name": "有进展的延迟满足",
+    "narrative_problem": "目标一提出就完成或被无限拖延",
+    "desired_reader_effect": "读者在等待中仍感到接近目标",
+    "abstract_mechanism": "延迟最终满足时交付局部进展，并让剩余障碍更加明确。",
+    "prerequisites": [
+      "目标对读者已有价值且存在合理障碍",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "目标对读者已有价值且存在合理障碍",
+      "当前叙事问题涉及：目标一提出就完成或被无限拖延"
+    ],
+    "contraindications": [
+      "已经承诺本场兑现且再拖会违约",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "anticipation"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "记录承诺、局部交付和剩余障碍",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；记录承诺、局部交付和剩余障碍。实现目标：读者在等待中仍感到接近目标。",
+    "prose_realization_guidance": "每次等待至少改变一项可知状态",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "等待期间有真实进展而非原地反复"
+    ],
+    "failure_modes": [
+      "临门一脚不断增加无关阻碍",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：等待期间有真实进展而非原地反复。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：临门一脚不断增加无关阻碍。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删一轮无增量阻碍或兑现一个实质子目标",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "information-asymmetry",
+    "version": 2,
+    "family": "SUSPENSE",
+    "name": "信息差驱动预期",
+    "narrative_problem": "悬念依赖把所有信息藏起来",
+    "desired_reader_effect": "读者预见人物尚未看见的风险",
+    "abstract_mechanism": "明确读者与人物分别已知什么，使行动在不同认知下产生张力。",
+    "prerequisites": [
+      "现有POV与叙述方式允许该信息分配",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "现有POV与叙述方式允许该信息分配",
+      "当前叙事问题涉及：悬念依赖把所有信息藏起来"
+    ],
+    "contraindications": [
+      "会泄露不应进入当前POV的事实",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "suspense"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "列出读者与人物知识集合，禁止偷加事实",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；列出读者与人物知识集合，禁止偷加事实。实现目标：读者预见人物尚未看见的风险。",
+    "prose_realization_guidance": "重复展示风险标记的变化而非重复解释危险",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "悬念可由两个知识集合的差异描述"
+    ],
+    "failure_modes": [
+      "POV偷看或人物为维持悬念故意变笨",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：悬念可由两个知识集合的差异描述。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：POV偷看或人物为维持悬念故意变笨。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "撤回越界信息，改用当前POV能误读的线索",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "answer-delay",
+    "version": 2,
+    "family": "SUSPENSE",
+    "name": "可追踪的延迟答案",
+    "narrative_problem": "疑问刚提出就解释或拖到失忆",
+    "desired_reader_effect": "读者持续记得想知道什么",
+    "abstract_mechanism": "把明确问题挂起，用相关后果或部分证据维持其活动状态。",
+    "prerequisites": [
+      "问题已明确且答案暂时不可合理取得",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "问题已明确且答案暂时不可合理取得",
+      "当前叙事问题涉及：疑问刚提出就解释或拖到失忆"
+    ],
+    "contraindications": [
+      "人物可以立即询问却被作者强行阻止",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "investigation"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "给疑问标记当前进展和承诺边界",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；给疑问标记当前进展和承诺边界。实现目标：读者持续记得想知道什么。",
+    "prose_realization_guidance": "在行动后果中提醒问题，不反复重复问句",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "中间段落提供推进或缩小可能性的证据"
+    ],
+    "failure_modes": [
+      "用省略已有常识冒充悬念",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：中间段落提供推进或缩小可能性的证据。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：用省略已有常识冒充悬念。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "补足合理查证动作或缩短延迟",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "plausible-misreading",
+    "version": 2,
+    "family": "REVEAL",
+    "name": "可回溯的错误解释",
+    "narrative_problem": "反转靠事前隐藏关键事实",
+    "desired_reader_effect": "真相出现后读者能重新理解旧证据",
+    "abstract_mechanism": "事实呈现准确，但人物基于有限知识选择一个合理的错误因果解释。",
+    "prerequisites": [
+      "计划已有真实解释和可误读证据",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已有真实解释和可误读证据",
+      "当前叙事问题涉及：反转靠事前隐藏关键事实"
+    ],
+    "contraindications": [
+      "错误解释必须依赖叙述者直接撒谎",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "investigation"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "固定事实与误读边界，检查正确解释也能容纳证据",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；固定事实与误读边界，检查正确解释也能容纳证据。实现目标：真相出现后读者能重新理解旧证据。",
+    "prose_realization_guidance": "让误读归属于人物判断而非客观叙述",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "progressive-reveal"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "回看时事实保持不变而意义改变"
+    ],
+    "failure_modes": [
+      "关键证据只在揭晓时临时补上",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：回看时事实保持不变而意义改变。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：关键证据只在揭晓时临时补上。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "前移一条可双向解释的已授权证据",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "progressive-reveal",
+    "version": 2,
+    "family": "REVEAL",
+    "name": "分层揭示",
+    "narrative_problem": "一次说明倾倒全部背景",
+    "desired_reader_effect": "读者随着行动不断修正理解",
+    "abstract_mechanism": "按当前行动所需先交付局部答案，再让新层次改变其意义。",
+    "prerequisites": [
+      "信息可拆层且每层会影响当前选择",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "信息可拆层且每层会影响当前选择",
+      "当前叙事问题涉及：一次说明倾倒全部背景"
+    ],
+    "contraindications": [
+      "安全或因果理解要求一次完整说明",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "reveal"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "每层绑定一个行动用途，保留最终事实",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；每层绑定一个行动用途，保留最终事实。实现目标：读者随着行动不断修正理解。",
+    "prose_realization_guidance": "以证据或后果承担信息层次，减少连续讲解",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "每层揭示让角色或读者修正一项预期"
+    ],
+    "failure_modes": [
+      "任意切碎解释造成理解债务",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：每层揭示让角色或读者修正一项预期。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：任意切碎解释造成理解债务。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "合并无行动用途的小层次，补当前必要信息",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "result-before-cause",
+    "version": 2,
+    "family": "REVEAL",
+    "name": "结果先行解释后至",
+    "narrative_problem": "原因铺陈抹平了事件冲击",
+    "desired_reader_effect": "读者先感受异常再寻求解释",
+    "abstract_mechanism": "先呈现可观察结果，随后用已有证据恢复原因链。",
+    "prerequisites": [
+      "POV先遇到结果且计划已确定原因",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "POV先遇到结果且计划已确定原因",
+      "当前叙事问题涉及：原因铺陈抹平了事件冲击"
+    ],
+    "contraindications": [
+      "会遮掉人物当时明明知道的重要原因",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "discovery"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "限定解释延迟范围，不能篡改认知状态",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；限定解释延迟范围，不能篡改认知状态。实现目标：读者先感受异常再寻求解释。",
+    "prose_realization_guidance": "结果写具体，解释借下一步查证落地",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "异常后得到可核对的原因且没有矛盾"
+    ],
+    "failure_modes": [
+      "不断倒叙解释中断当下行动",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：异常后得到可核对的原因且没有矛盾。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：不断倒叙解释中断当下行动。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "缩短解释并把因果拆回正在发生的查证",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "setup-progress-payoff",
+    "version": 2,
+    "family": "PAYOFF",
+    "name": "承诺推进兑现",
+    "narrative_problem": "精彩结果缺少前期价值积累",
+    "desired_reader_effect": "读者感到结果来自持续投入",
+    "abstract_mechanism": "提前建立目标价值，中段展示可衡量变化，末段兑现已承诺的一项结果。",
+    "prerequisites": [
+      "计划包含同一目标的铺垫与兑现",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划包含同一目标的铺垫与兑现",
+      "当前叙事问题涉及：精彩结果缺少前期价值积累"
+    ],
+    "contraindications": [
+      "一次性偶遇不承担长期承诺",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "payoff"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "标记承诺和兑现对应项，禁止替计划升级成果",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；标记承诺和兑现对应项，禁止替计划升级成果。实现目标：读者感到结果来自持续投入。",
+    "prose_realization_guidance": "通过具体困难与变化连接首尾",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": [
+        "satisfaction-settlement"
+      ]
+    },
+    "success_signals": [
+      "兑现回应前文可定位的承诺"
+    ],
+    "failure_modes": [
+      "最后奖赏与前期投入无关",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：兑现回应前文可定位的承诺。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：最后奖赏与前期投入无关。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "把兑现聚焦到已建立期待并删除额外奖励",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "seed-recovery",
+    "version": 2,
+    "family": "PAYOFF",
+    "name": "伏笔回收",
+    "narrative_problem": "后期关键依据缺少公平准备",
+    "desired_reader_effect": "读者因认出先前细节而获得满足",
+    "abstract_mechanism": "把后续会发挥因果作用的已授权细节先作为当下有用信息呈现。",
+    "prerequisites": [
+      "计划已指定可回收事实及其后续用途",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已指定可回收事实及其后续用途",
+      "当前叙事问题涉及：后期关键依据缺少公平准备"
+    ],
+    "contraindications": [
+      "尚未授权未来结果或必须保密的Canon事实",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "setup",
+        "payoff"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "保存伏笔身份、初次用途和既定回收位置",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；保存伏笔身份、初次用途和既定回收位置。实现目标：读者因认出先前细节而获得满足。",
+    "prose_realization_guidance": "初现自然服务当前动作，回收时突出关系而非复述原句",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "setup-progress-payoff"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "回收可指向确切旧证据且增加用途"
+    ],
+    "failure_modes": [
+      "前文过度强调导致提前剧透",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：回收可指向确切旧证据且增加用途。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：前文过度强调导致提前剧透。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "降低初现显著度，保留事实可见性",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "earned-expectation-turn",
+    "version": 2,
+    "family": "HUMOR",
+    "name": "有依据的预期违背",
+    "narrative_problem": "转折随机而缺少可理解的反差",
+    "desired_reader_effect": "读者先意外随后认可另一种解释",
+    "abstract_mechanism": "建立合理预期，再用同一条件中被忽略的一面改变落点。",
+    "prerequisites": [
+      "场景允许轻度意外且存在双重解释",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "场景允许轻度意外且存在双重解释",
+      "当前叙事问题涉及：转折随机而缺少可理解的反差"
+    ],
+    "contraindications": [
+      "严肃创伤表达会被笑点削弱",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "surprise"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "保持结果事实不变，只组织预期形成顺序",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；保持结果事实不变，只组织预期形成顺序。实现目标：读者先意外随后认可另一种解释。",
+    "prose_realization_guidance": "正常铺垫短而真，转折精确落在预期差上",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "反差由先前条件支持而非空降梗"
+    ],
+    "failure_modes": [
+      "人物为笑点失去智力或语气脱离世界",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：反差由先前条件支持而非空降梗。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：人物为笑点失去智力或语气脱离世界。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删除网络套语，让误差来自角色处境",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "meaningful-callback",
+    "version": 2,
+    "family": "HUMOR",
+    "name": "意义改变的回调",
+    "narrative_problem": "重复笑话只有熟悉感没有增量",
+    "desired_reader_effect": "读者认出旧表达并发现关系已变",
+    "abstract_mechanism": "在新处境回用先前标记，但改变说话权、对象或实际后果。",
+    "prerequisites": [
+      "旧标记可被当前人物合理记得",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "旧标记可被当前人物合理记得",
+      "当前叙事问题涉及：重复笑话只有熟悉感没有增量"
+    ],
+    "contraindications": [
+      "近期已连续重复或旧段落是创伤事件",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "recurrence"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选旧标记的一个可变维度，避免复制整场戏",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选旧标记的一个可变维度，避免复制整场戏。实现目标：读者认出旧表达并发现关系已变。",
+    "prose_realization_guidance": "保留少量识别线索，用新反应承载变化",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "回调比原标记多出关系或处境信息"
+    ],
+    "failure_modes": [
+      "每隔几段刷同一个口头梗",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：回调比原标记多出关系或处境信息。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每隔几段刷同一个口头梗。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "只保留最有状态变化的一次回现",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "deadpan-contrast",
+    "version": 2,
+    "family": "HUMOR",
+    "name": "郑重处理微小反差",
+    "narrative_problem": "幽默依赖作者直接讲笑话",
+    "desired_reader_effect": "读者从认真态度与实际对象的落差发笑",
+    "abstract_mechanism": "人物用符合其性格的严肃程序处理一个低强度或错位的实际问题。",
+    "prerequisites": [
+      "人物确有认真对待的理由且场景容许轻松",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "人物确有认真对待的理由且场景容许轻松",
+      "当前叙事问题涉及：幽默依赖作者直接讲笑话"
+    ],
+    "contraindications": [
+      "威胁正在造成真实重大损失",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "humor"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "让反差服务人物目标，限制喜剧显著度",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；让反差服务人物目标，限制喜剧显著度。实现目标：读者从认真态度与实际对象的落差发笑。",
+    "prose_realization_guidance": "维持人物认真语气，把落差交给对象和旁人行动",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "无需宣布好笑即可定位反差两端"
+    ],
+    "failure_modes": [
+      "为了抖包袱破坏角色尊严或紧张氛围",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：无需宣布好笑即可定位反差两端。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：为了抖包袱破坏角色尊严或紧张氛围。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "降低夸张，移到风险缓和后的一个动作",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "scene-value-turn",
+    "version": 2,
+    "family": "SCENE",
+    "name": "场景价值位移",
+    "narrative_problem": "场景有信息却没有状态变化",
+    "desired_reader_effect": "读者感到这一场不可省略",
+    "abstract_mechanism": "围绕计划中的目标让安全、信任、资源或认知在入场与离场间改变。",
+    "prerequisites": [
+      "批准计划已给出场景结果与价值轴",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "批准计划已给出场景结果与价值轴",
+      "当前叙事问题涉及：场景有信息却没有状态变化"
+    ],
+    "contraindications": [
+      "过渡片段只承担必要定位",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "state_change"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定一个主价值轴而不新增事件",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定一个主价值轴而不新增事件。实现目标：读者感到这一场不可省略。",
+    "prose_realization_guidance": "在转折前后各给一个可比较的行为或条件",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "读者能说出入场和离场的具体差别"
+    ],
+    "failure_modes": [
+      "强制每场大反转或凭空制造事故",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：读者能说出入场和离场的具体差别。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：强制每场大反转或凭空制造事故。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "突出已有微小变化，删无关升级",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "entry-escalation-exit",
+    "version": 2,
+    "family": "SCENE",
+    "name": "入场升级转折离场",
+    "narrative_problem": "场景从寒暄开始又迟迟不结束",
+    "desired_reader_effect": "读者清楚为什么进入及为什么继续",
+    "abstract_mechanism": "以目标入场，让障碍改变行动，再在既定转折后把后果交给下一场。",
+    "prerequisites": [
+      "场景有批准目标、障碍及交接点",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "场景有批准目标、障碍及交接点",
+      "当前叙事问题涉及：场景从寒暄开始又迟迟不结束"
+    ],
+    "contraindications": [
+      "静观片段的目标就是停留体验",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "goal_obstacle"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "用现有事件定位四个功能点，允许一个动作承担多点",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；用现有事件定位四个功能点，允许一个动作承担多点。实现目标：读者清楚为什么进入及为什么继续。",
+    "prose_realization_guidance": "从首个有效动作切入，在新状态成立后尽快离开",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "每段对目标、阻碍或后果有明确贡献"
+    ],
+    "failure_modes": [
+      "把功能点机械写成四段相同模板",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：每段对目标、阻碍或后果有明确贡献。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：把功能点机械写成四段相同模板。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "合并重复升级，提前切入或切出",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "duration-allocation",
+    "version": 2,
+    "family": "PACING",
+    "name": "压缩与扩写分配",
+    "narrative_problem": "所有动作占用相同篇幅",
+    "desired_reader_effect": "重要选择被体验而例行过程迅速通过",
+    "abstract_mechanism": "把叙述时间分配给当前最有变化与代价的节点，压缩已知重复过程。",
+    "prerequisites": [
+      "场景允许略写无新增信息的过程",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "场景允许略写无新增信息的过程",
+      "当前叙事问题涉及：所有动作占用相同篇幅"
+    ],
+    "contraindications": [
+      "跳过过程会破坏因果或掩盖关键信息",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "narrative_duration"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "保留必要因果节点，标记值得停留的选择",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；保留必要因果节点，标记值得停留的选择。实现目标：重要选择被体验而例行过程迅速通过。",
+    "prose_realization_guidance": "关键瞬间拆感知与反应，例行步骤合成一句",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "篇幅重心与场景价值变化一致"
+    ],
+    "failure_modes": [
+      "把重要代价一笔带过却细写赶路",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：篇幅重心与场景价值变化一致。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：把重要代价一笔带过却细写赶路。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "缩短无变化过程，将字数还给决定性反应",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "acceleration-pause",
+    "version": 2,
+    "family": "PACING",
+    "name": "加速后的功能停顿",
+    "narrative_problem": "连续高速使读者麻木",
+    "desired_reader_effect": "危险中的停顿让下一步更有重量",
+    "abstract_mechanism": "在行动节奏加速后短暂停在决定、感知或不可逆后果上。",
+    "prerequisites": [
+      "行动链存在可承受的短暂间隙",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "行动链存在可承受的短暂间隙",
+      "当前叙事问题涉及：连续高速使读者麻木"
+    ],
+    "contraindications": [
+      "停顿会违反时间压力或物理因果",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "action_interval"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "选一个不改变事件时序的感知间隙",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；选一个不改变事件时序的感知间隙。实现目标：危险中的停顿让下一步更有重量。",
+    "prose_realization_guidance": "加速段减少解释，停顿段只抓一个关键感觉",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "停顿后行动因该观察或决定更清楚"
+    ],
+    "failure_modes": [
+      "每击都慢镜头或停顿灌入长履历",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：停顿后行动因该观察或决定更清楚。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每击都慢镜头或停顿灌入长履历。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "把停顿压成一个影响后续动作的细节",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "functional-detail",
+    "version": 2,
+    "family": "DESCRIPTION",
+    "name": "功能性细节",
+    "narrative_problem": "描写美丽却与人物行动无关",
+    "desired_reader_effect": "读者通过细节理解限制、情绪或机会",
+    "abstract_mechanism": "选择会改变行动可能性或感受的细节，使环境成为叙事条件。",
+    "prerequisites": [
+      "环境已有事实且人物正在追求目标",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "环境已有事实且人物正在追求目标",
+      "当前叙事问题涉及：描写美丽却与人物行动无关"
+    ],
+    "contraindications": [
+      "纯抒情段落的主要目的就是感官停留",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "description"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定细节的当前用途，不能添加世界规则",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定细节的当前用途，不能添加世界规则。实现目标：读者通过细节理解限制、情绪或机会。",
+    "prose_realization_guidance": "写细节怎样触及身体或妨碍动作",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "删除细节会损失行动或情绪理解"
+    ],
+    "failure_modes": [
+      "所有物件都过分暗示伏笔",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：删除细节会损失行动或情绪理解。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：所有物件都过分暗示伏笔。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删无功能装饰，保留一处真实影响",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "pov-filtered-description",
+    "version": 2,
+    "family": "DESCRIPTION",
+    "name": "POV选择性描写",
+    "narrative_problem": "所有人物看到同样的景物",
+    "desired_reader_effect": "读者感到这是这个人物眼中的世界",
+    "abstract_mechanism": "由人物职业、欲望、情绪与知识范围决定注意什么以及如何命名。",
+    "prerequisites": [
+      "当前POV身份和感知范围已确定",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "当前POV身份和感知范围已确定",
+      "当前叙事问题涉及：所有人物看到同样的景物"
+    ],
+    "contraindications": [
+      "全知叙述正在明确承担不同功能",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "description"
+      ],
+      "pov": [
+        "limited",
+        "first_person"
+      ],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "列当前能知道与最在意的事，禁止全景偷看",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；列当前能知道与最在意的事，禁止全景偷看。实现目标：读者感到这是这个人物眼中的世界。",
+    "prose_realization_guidance": "使用人物可掌握的比喻和感官，不凭空替他人下结论",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "细节选择可由POV当前目标解释"
+    ],
+    "failure_modes": [
+      "行业术语堆积或角色知道不该知道的物件",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：细节选择可由POV当前目标解释。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：行业术语堆积或角色知道不该知道的物件。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "替换越界命名为可见特征，删统一模板形容",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "boundary-test-retreat",
+    "version": 2,
+    "family": "RELATIONSHIP",
+    "name": "试探越界回撤",
+    "narrative_problem": "关系只靠表白台词升级",
+    "desired_reader_effect": "读者感受双方距离在微小动作中变化",
+    "abstract_mechanism": "一方轻触既有边界，另一方回应，前者据回应调整距离。",
+    "prerequisites": [
+      "双方有行动自主性且计划允许关系变化",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "双方有行动自主性且计划允许关系变化",
+      "当前叙事问题涉及：关系只靠表白台词升级"
+    ],
+    "contraindications": [
+      "明确拒绝仍被写成需要继续追逐的邀请",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "relationship"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "冻结同意和拒绝边界，不把越界当普遍浪漫",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；冻结同意和拒绝边界，不把越界当普遍浪漫。实现目标：读者感受双方距离在微小动作中变化。",
+    "prose_realization_guidance": "用距离、称谓或物品交接呈现试探及真实回应",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "subtext-pressure"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "每一步都有对方可见回应而非单方想象"
+    ],
+    "failure_modes": [
+      "把不适解释成心动或反复拉扯没有变化",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：每一步都有对方可见回应而非单方想象。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：把不适解释成心动或反复拉扯没有变化。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "尊重明确拒绝，改用允许范围内的关心行动",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "shared-risk-bond",
+    "version": 2,
+    "family": "RELATIONSHIP",
+    "name": "共同风险与有限信任",
+    "narrative_problem": "关系亲近缺少共同经历",
+    "desired_reader_effect": "读者相信信任来自互相承担",
+    "abstract_mechanism": "让已计划的共同风险使一方看见另一方承担责任的选择。",
+    "prerequisites": [
+      "计划已有共同风险及双方可选行动",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已有共同风险及双方可选行动",
+      "当前叙事问题涉及：关系亲近缺少共同经历"
+    ],
+    "contraindications": [
+      "强迫保密或共同伤害被包装成亲密",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "shared_risk"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "明确各自承担什么，不新增秘密或承诺",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；明确各自承担什么，不新增秘密或承诺。实现目标：读者相信信任来自互相承担。",
+    "prose_realization_guidance": "先写可退出机会，再写实际承担与之后的距离变化",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "choice-exposes-value"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "信任变化对应具体风险承担"
+    ],
+    "failure_modes": [
+      "一次救助就抹去全部历史矛盾",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：信任变化对应具体风险承担。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：一次救助就抹去全部历史矛盾。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "缩小关系变化幅度，保留未解分歧",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "satisfaction-settlement",
+    "version": 2,
+    "family": "PAYOFF",
+    "name": "爽点结算",
+    "narrative_problem": "胜利发生但读者未感到兑现",
+    "desired_reader_effect": "读者看到努力、委屈或准备获得实质回应",
+    "abstract_mechanism": "在既定胜利后显示失衡被怎样纠正以及人物获得何种可使用结果。",
+    "prerequisites": [
+      "计划已批准成果且前文建立了期待",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已批准成果且前文建立了期待",
+      "当前叙事问题涉及：胜利发生但读者未感到兑现"
+    ],
+    "contraindications": [
+      "胜利代价仍需严肃处理不宜狂欢",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "payoff"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "按前期期待列应结算项，不追加奖赏",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；按前期期待列应结算项，不追加奖赏。实现目标：读者看到努力、委屈或准备获得实质回应。",
+    "prose_realization_guidance": "写结果进入现实的动作和差异化反应",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "setup-progress-payoff"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "成果可见且与先前压力一一对应"
+    ],
+    "failure_modes": [
+      "围观吹捧取代实质结果或奖励无限膨胀",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：成果可见且与先前压力一一对应。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：围观吹捧取代实质结果或奖励无限膨胀。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "删重复赞叹，补已批准成果的可使用后果",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "cognitive-reframe",
+    "version": 2,
+    "family": "PAYOFF",
+    "name": "认知重组",
+    "narrative_problem": "人物成长被写成一句想通了",
+    "desired_reader_effect": "读者看见人物重新组织同一事实",
+    "abstract_mechanism": "让新证据使人物改变对旧事实的解释，并体现在下一步选择中。",
+    "prerequisites": [
+      "计划已有认知变化及其证据",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "计划已有认知变化及其证据",
+      "当前叙事问题涉及：人物成长被写成一句想通了"
+    ],
+    "contraindications": [
+      "变化要求人物获得不可接触的信息",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "cognitive_change"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "标注旧解释、新证据和既定新选择",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；标注旧解释、新证据和既定新选择。实现目标：读者看见人物重新组织同一事实。",
+    "prose_realization_guidance": "用一次不同的行动替代整段觉悟宣言",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "新选择能回溯到解释变化"
+    ],
+    "failure_modes": [
+      "突然顿悟解决全部问题",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：新选择能回溯到解释变化。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：突然顿悟解决全部问题。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "缩小领悟范围，只改变一项有证据支撑的判断",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "unfinished-action-hook",
+    "version": 2,
+    "family": "SERIALIZATION",
+    "name": "未完成动作悬接",
+    "narrative_problem": "章末只有总结没有继续阅读动力",
+    "desired_reader_effect": "读者想知道已启动动作的直接结果",
+    "abstract_mechanism": "在具有具体风险的行动已开始且结果尚未发生时结束当前叙述单元。",
+    "prerequisites": [
+      "章节计划允许把结果交给下一章",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "章节计划允许把结果交给下一章",
+      "当前叙事问题涉及：章末只有总结没有继续阅读动力"
+    ],
+    "contraindications": [
+      "本章已承诺完整兑现或中断造成虚假危机",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "chapter_ending"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定已启动动作及下一章义务，避免反复切断",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定已启动动作及下一章义务，避免反复切断。实现目标：读者想知道已启动动作的直接结果。",
+    "prose_realization_guidance": "结束于不可逆动作或关键接触前，不写空泛预告",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "下一章有明确待兑现动作而非泛化危险"
+    ],
+    "failure_modes": [
+      "每章卡同类生死关头或下章轻易取消",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：下一章有明确待兑现动作而非泛化危险。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每章卡同类生死关头或下章轻易取消。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "改在真实状态变化后留下一个更小的待办结果",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "new-question-hook",
+    "version": 2,
+    "family": "SERIALIZATION",
+    "name": "解决之后的新问题",
+    "narrative_problem": "章末新悬念吞掉本章成果",
+    "desired_reader_effect": "读者既得到满足又产生具体好奇",
+    "abstract_mechanism": "先完成当前问题，再让其真实后果暴露一个范围明确的新问题。",
+    "prerequisites": [
+      "当前问题确已解决且计划有后续问题",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "当前问题确已解决且计划有后续问题",
+      "当前叙事问题涉及：章末新悬念吞掉本章成果"
+    ],
+    "contraindications": [
+      "尚欠旧问题关键答案或新问题完全无关",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "chapter_ending"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "分别记录已结义务与新建义务",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；分别记录已结义务与新建义务。实现目标：读者既得到满足又产生具体好奇。",
+    "prose_realization_guidance": "先给结算，再让新线索改变下一步行动",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "旧答案仍有效，新问题来自旧结果"
+    ],
+    "failure_modes": [
+      "用更大阴谋无限否定已有成果",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：旧答案仍有效，新问题来自旧结果。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：用更大阴谋无限否定已有成果。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "保住已兑现结果，把问题缩至可行动范围",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "sentence-pulse",
+    "version": 2,
+    "family": "PROSE",
+    "name": "长短句节拍",
+    "narrative_problem": "句长齐整导致紧张与平静同声同速",
+    "desired_reader_effect": "读者在阅读呼吸中感到动作与情绪变化",
+    "abstract_mechanism": "按信息负担和动作边界调整句长，使断句承担强调而非装饰。",
+    "prerequisites": [
+      "片段有清楚的动作或情绪重音",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "片段有清楚的动作或情绪重音",
+      "当前叙事问题涉及：句长齐整导致紧张与平静同声同速"
+    ],
+    "contraindications": [
+      "角色声音或文体要求稳定节律",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "prose_rhythm"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "标记一处主重音，不规定全章长短比例",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；标记一处主重音，不规定全章长短比例。实现目标：读者在阅读呼吸中感到动作与情绪变化。",
+    "prose_realization_guidance": "复杂关系用完整长句，关键结果可落短句",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "断句位置与意义转折一致"
+    ],
+    "failure_modes": [
+      "连续单字短句显得刻意或长句失去主干",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：断句位置与意义转折一致。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：连续单字短句显得刻意或长句失去主干。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "合并无意义碎句，在真正结果处保留一次短落点",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "intentional-gap",
+    "version": 2,
+    "family": "PROSE",
+    "name": "受控留白",
+    "narrative_problem": "每个动机和感受都被重复解释",
+    "desired_reader_effect": "读者在足够线索上自行完成推断",
+    "abstract_mechanism": "保留行动与后果，省去读者已能推得的连接说明。",
+    "prerequisites": [
+      "关键推断有充分可见依据",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "关键推断有充分可见依据",
+      "当前叙事问题涉及：每个动机和感受都被重复解释"
+    ],
+    "contraindications": [
+      "会省去因果、空间或知识边界必要环节",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "inference"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "列不可省的事实与可省的解释，保持连续性",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；列不可省的事实与可省的解释，保持连续性。实现目标：读者在足够线索上自行完成推断。",
+    "prose_realization_guidance": "删动作后的同义心理总结，让回应承接",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "留白后仍能还原事件且允许有限解释空间"
+    ],
+    "failure_modes": [
+      "把缺信息误当含蓄或任意跳时",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：留白后仍能还原事件且允许有限解释空间。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：把缺信息误当含蓄或任意跳时。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "恢复最小必要连接，继续省略重复评价",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "paragraph-handoff",
+    "version": 2,
+    "family": "PROSE",
+    "name": "句段自然承接",
+    "narrative_problem": "段落像独立句子堆砌",
+    "desired_reader_effect": "读者无需重定位便能跟进叙事",
+    "abstract_mechanism": "用前段未完动作、关注对象或因果结果为后段建立接点。",
+    "prerequisites": [
+      "相邻段落处于可连接的时间与POV",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "相邻段落处于可连接的时间与POV",
+      "当前叙事问题涉及：段落像独立句子堆砌"
+    ],
+    "contraindications": [
+      "有意场景切换需要明确断开",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "transition"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "识别每次转段的接力对象，保留真实场景边界",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；识别每次转段的接力对象，保留真实场景边界。实现目标：读者无需重定位便能跟进叙事。",
+    "prose_realization_guidance": "后段首句回应上一段的动作或新疑问，避免机械连接词",
+    "composition": {
+      "compatible": [],
+      "complementary": [
+        "attention-relay"
+      ],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "连续段落的因果或注意轨迹可标注"
+    ],
+    "failure_modes": [
+      "每段都用于是然后或为了连接取消必要切场",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：连续段落的因果或注意轨迹可标注。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：每段都用于是然后或为了连接取消必要切场。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "以具体对象替代泛连接词，切场处补必要定位",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "martial-intent-consequence",
+    "version": 2,
+    "family": "WUXIA_XUANHUAN",
+    "name": "武学意图的可见后果",
+    "narrative_problem": "武学风格只靠抽象玄词",
+    "desired_reader_effect": "读者从行动方式辨认武学与人物取向",
+    "abstract_mechanism": "把已批准武学特性落实为进退、施力、节省或冒险的具体选择。",
+    "prerequisites": [
+      "世界规则已定义武学作用与限制",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "世界规则已定义武学作用与限制",
+      "当前叙事问题涉及：武学风格只靠抽象玄词"
+    ],
+    "contraindications": [
+      "新武学能力尚未获Canon批准",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [
+        "wuxia",
+        "xuanhuan"
+      ],
+      "scene_type": [
+        "combat"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "从现有规则取一个可观察差异，绑定战术目标",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；从现有规则取一个可观察差异，绑定战术目标。实现目标：读者从行动方式辨认武学与人物取向。",
+    "prose_realization_guidance": "以动作结果承载意境，控制术语密度",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "删掉招式名仍可辨认行动特征"
+    ],
+    "failure_modes": [
+      "意境形容创造新效果或战斗变成说明书",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：删掉招式名仍可辨认行动特征。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：意境形容创造新效果或战斗变成说明书。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "移除未授权效果，把抽象词改成已知物理后果",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  },
+  {
+    "schema_version": "narrative-craft-mechanism.v2",
+    "mechanism_id": "power-cost-shadow",
+    "version": 2,
+    "family": "WUXIA_XUANHUAN",
+    "name": "力量代价的余影",
+    "narrative_problem": "力量升级没有限制使冲突失重",
+    "desired_reader_effect": "读者相信强大同时收窄其他选择",
+    "abstract_mechanism": "在使用既定力量后显示现有规则要求的资源、暴露或恢复成本。",
+    "prerequisites": [
+      "Canon已有力量成本及当前资源事实",
+      "已有批准的场景目标、POV和事件边界"
+    ],
+    "applicability_conditions": [
+      "Canon已有力量成本及当前资源事实",
+      "当前叙事问题涉及：力量升级没有限制使冲突失重"
+    ],
+    "contraindications": [
+      "成本尚未定义或计划规定此次无需支付",
+      "为使用技法必须改变未获批准的事件、人物知识或世界规则"
+    ],
+    "affinity": {
+      "genre": [],
+      "scene_type": [
+        "power_use",
+        "aftermath"
+      ],
+      "pov": [],
+      "pacing": []
+    },
+    "affinity_evidence": [],
+    "planning_guidance": "绑定当前账目和既定代价，不发明惩罚",
+    "scene_realization_guidance": "在当前场景选择一个明确使用位置；绑定当前账目和既定代价，不发明惩罚。实现目标：读者相信强大同时收窄其他选择。",
+    "prose_realization_guidance": "把代价写进下一步行动能力而非单列数值",
+    "composition": {
+      "compatible": [],
+      "complementary": [],
+      "conflicting": [],
+      "requires": [],
+      "precedes": []
+    },
+    "success_signals": [
+      "力量后果持续影响后续选择"
+    ],
+    "failure_modes": [
+      "临时加副作用以平衡剧情或下段成本消失",
+      "为了显露技巧而压过人物声音、场景目标或必要信息"
+    ],
+    "review_checks": [
+      "定位正文证据检查：力量后果持续影响后续选择。证据不足标记UNCERTAIN。",
+      "定位并检查副作用：临时加副作用以平衡剧情或下段成本消失。不得仅凭技巧名称判定成功。"
+    ],
+    "repair_strategies": [
+      "恢复批准成本的真实影响并删掉额外限制",
+      "只修复相关句段，保留已成功的其他机制和已批准事件结果"
+    ],
+    "preservation_constraints": [
+      "不得改变已接受Canon、世界规则或批准的场景结果",
+      "保留POV知识边界、人物声音与空间时间因果",
+      "保留其他已满足的Craft效果及未到兑现时点的伏笔义务"
+    ],
+    "provenance": {
+      "origin": "REPOSITORY_ORIGINAL",
+      "attribution": "Novel Forge original abstract mechanism catalog; no reference-work prose or entity templates",
+      "abstraction_policy_version": "repository-original-craft-v1",
+      "source_observation_asset_version_ids": [],
+      "confidence": "HYPOTHESIS",
+      "supersedes_card_asset_version_id": ""
+    },
+    "validation_evidence": [],
+    "effect_evidence": []
+  }
+]

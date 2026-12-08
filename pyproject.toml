@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "novel-forge-next"
+version = "2.6.0"
+description = "Standalone Novel Forge V2 author workflow and narrative kernel"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.13.5,<3",
+    "psycopg[binary]>=3.2,<4",
+    "psycopg-pool>=3.2,<4",
+]
+
+[project.optional-dependencies]
+# COMPATIBILITY: The baseline quickstart installs the postgres extra.
+postgres = []
+provider-openai = ["httpx>=0.28,<1", "openai>=1.99.0,<2"]
+test = ["pytest>=8", "ruff==0.15.20"]
+
+[project.scripts]
+novel-forge-v2 = "novel_forge.v2.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/novel-forge/config/v2_lean" = ["config/v2_lean/schema_postgres.sql", "config/v2_lean/style_anchor.md"]
+"share/novel-forge/config/v2_lean/prompts" = ["config/v2_lean/prompts/*.md"]
