@@ -12,6 +12,7 @@ from .blueprint_bridge import (
 )
 from .models import (
     ActorRegionVisit,
+    ActorState,
     ChapterIR,
     ChapterSnapshotMeta,
     EpistemicEdge,
@@ -93,7 +94,7 @@ def _text(event: WorldEvent, key: str, *, default: str | None = None) -> str:
     return value
 
 
-def _living_actor(state: WorldState, actor_id: str):
+def _living_actor(state: WorldState, actor_id: str) -> ActorState:
     actor = state.actors.get(actor_id)
     if actor is None:
         raise _RejectedEvent("UNKNOWN_ACTOR", f"unknown actor {actor_id}")
@@ -119,16 +120,37 @@ def _move_actor(state: WorldState, event: WorldEvent) -> None:
     actor = _living_actor(state, _moving_actor(event))
     location = _text(event, "location")
     region = _move_region(event) or actor.region
+    _set_actor_position(state, actor, location, region, event.chapter_no)
+
+
+def _set_actor_position(
+    state: WorldState, actor: ActorState, location: str, region: str, chapter_no: int
+) -> None:
     actor.location = location
+    actor.last_active_chapter = max(actor.last_active_chapter, chapter_no)
     actor.region = region
-    actor.last_active_chapter = max(actor.last_active_chapter, event.chapter_no)
     for prop in state.props.values():
         if prop.holder_id == actor.actor_id and prop.region != region:
             prop.region = region
-            prop.last_changed_chapter = max(prop.last_changed_chapter, event.chapter_no)
+            prop.last_changed_chapter = max(prop.last_changed_chapter, chapter_no)
 
 
-def _transfer_prop(state: WorldState, event: WorldEvent) -> None:
+def _scene_contains_point(scene: SceneIR, location: str) -> bool:
+    if not scene.location or not location.startswith(scene.location):
+        return False
+    point = location[len(scene.location) :].lstrip("/·").strip()
+    return bool(point) and any(
+        point in description
+        for description in (
+            scene.entry_physical_state,
+            scene.physical_blocking,
+            scene.exit_physical_state,
+            *scene.concrete_details,
+        )
+    )
+
+
+def _transfer_prop(state: WorldState, event: WorldEvent, scene: SceneIR | None) -> None:
     prop_id = _text(event, "prop_id")
     prop = state.props.get(prop_id)
     source = event.payload.get("from_holder_id"), event.payload.get("from_location")
@@ -150,6 +172,19 @@ def _transfer_prop(state: WorldState, event: WorldEvent) -> None:
             "PROP_OWNERSHIP_CONFLICT", f"unknown recipient for {prop_id}"
         )
     to_actor = _living_actor(state, to_holder) if to_holder is not None else None
+    if (
+        from_actor
+        and to_actor
+        and scene is not None
+        and (
+            from_actor.actor_id not in scene.cast_ids
+            or to_actor.actor_id not in scene.cast_ids
+        )
+    ):
+        raise _RejectedEvent(
+            "PROP_OWNERSHIP_CONFLICT",
+            f"{prop_id} handoff participants must be in the scene",
+        )
     source_location = from_actor.location if from_actor else prop.location
     target_location = to_actor.location if to_actor else to_location
     regions = {
@@ -161,12 +196,24 @@ def _transfer_prop(state: WorldState, event: WorldEvent) -> None:
         )
         if region
     }
+    different_locations = (
+        source_location and target_location and source_location != target_location
+    )
     if (
-        len(regions) > 1
-        or source_location
-        and target_location
-        and source_location != target_location
+        different_locations
+        and scene is not None
+        and (from_actor is None) != (to_actor is None)
     ):
+        actor = from_actor or to_actor
+        actor_location, point_location = (
+            (source_location, target_location)
+            if from_actor
+            else (target_location, source_location)
+        )
+        # WHY: A named point within the declared scene is part of the same physical site.
+        if actor.actor_id in scene.cast_ids and actor_location == scene.location:
+            different_locations = not _scene_contains_point(scene, point_location)
+    if len(regions) > 1 or different_locations:
         raise _RejectedEvent(
             "PROP_OWNERSHIP_CONFLICT", f"{prop_id} transfer is not co-located"
         )
@@ -207,13 +254,14 @@ def _set_belief(state: WorldState, event: WorldEvent) -> None:
     fact_id = _text(event, "fact_id")
     _living_actor(state, holder)
     if fact_id not in state.facts:
-        raise _RejectedEvent("UNKNOWN_TRUTH", f"unknown fact {fact_id}")
+        raise ValueError(f"unknown fact {fact_id}")
     stance = _text(event, "stance")
-    text = _text(event, "believed_content", default="")
     if stance == "TRUE_KNOWN":
-        if text and text != state.facts[fact_id]:
-            raise ValueError("TRUE_KNOWN must agree with the objective fact")
         text = state.facts[fact_id]
+    else:
+        text = _text(event, "believed_content", default="")
+        if stance in {"MISLED", "SUSPECTED"} and not text.strip():
+            raise ValueError(f"{stance} requires believed_content")
     key = epistemic_key(holder, fact_id)
     state.epistemic_edges[key] = EpistemicEdge(
         holder_id=holder,
@@ -331,7 +379,6 @@ def _resolve_truth(
 
 _OPERATIONS: dict[str, Callable[[WorldState, WorldEvent], None]] = {
     "MOVE_ACTOR": _move_actor,
-    "TRANSFER_PROP": _transfer_prop,
     "MUTATE_RESOURCE": _mutate_resource,
     "SET_BELIEF": _set_belief,
     "CHANGE_RELATION": _change_relation,
@@ -357,6 +404,7 @@ class WorldEngine:
         event: WorldEvent,
         truth_windows: dict[str, tuple[int, int, bool]],
         enforce_spatial_clock: bool = True,
+        scene: SceneIR | None = None,
     ) -> list[ReplayViolation]:
         violations = [
             _violation(event, "PRECONDITION_FAILED", assertion)
@@ -385,6 +433,8 @@ class WorldEngine:
                 return violations
             if event.op == "RESOLVE_TRUTH":
                 _resolve_truth(state, event, truth_windows)
+            elif event.op == "TRANSFER_PROP":
+                _transfer_prop(state, event, scene)
             else:
                 _OPERATIONS[event.op](state, event)
         except _RejectedEvent as error:
@@ -414,7 +464,7 @@ class WorldEngine:
         return []
 
 
-def _enter_scene(
+def _scene_errors(
     state: WorldState, chapter_no: int, scene: SceneIR
 ) -> list[ReplayViolation]:
     errors = []
@@ -431,16 +481,48 @@ def _enter_scene(
             errors.append(
                 ("DEAD_ACTOR_ACTIVE", f"dead actor {actor_id} appears in the scene")
             )
-    if not errors:
-        for actor_id in set(scene.cast_ids):
-            actor = state.actors[actor_id]
-            actor.last_active_chapter = max(actor.last_active_chapter, chapter_no)
     return [
         ReplayViolation(
             chapter_no=chapter_no, scene_no=scene.scene_no, code=code, detail=detail
         )
         for code, detail in errors
     ]
+
+
+def _scene_travel_due(state: WorldState, scene: SceneIR) -> list[tuple[str, str]]:
+    overdue = []
+    for actor_id in sorted(set(scene.cast_ids)):
+        actor = state.actors[actor_id]
+        visit = state.actor_region_visits.get(actor_id)
+        prior_region = visit.region if visit else actor.region
+        prior_day = visit.elapsed_days if visit else state.clock.elapsed_days
+        if (
+            prior_region
+            and prior_region != scene.region
+            and prior_day == state.clock.elapsed_days
+        ):
+            overdue.append((actor_id, prior_region))
+    return overdue
+
+
+def _sync_scene_entry(state: WorldState, chapter_no: int, scene: SceneIR) -> None:
+    for actor_id in sorted(set(scene.cast_ids)):
+        actor = state.actors[actor_id]
+        if scene.region or scene.location:
+            region = scene.region or actor.region
+            _set_actor_position(
+                state,
+                actor,
+                scene.location or (actor.location if region == actor.region else ""),
+                region,
+                chapter_no,
+            )
+        else:
+            actor.last_active_chapter = max(actor.last_active_chapter, chapter_no)
+        if scene.region:
+            state.actor_region_visits[actor_id] = ActorRegionVisit(
+                region=scene.region, elapsed_days=state.clock.elapsed_days
+            )
 
 
 def _event_regions(state: WorldState, event: WorldEvent) -> dict[str, str]:
@@ -479,6 +561,92 @@ def _spatial_violations(
 
 class WorldReplayEngine(WorldEngine):
     @classmethod
+    def _replay_chapter(
+        cls,
+        state: WorldState,
+        chapter: ChapterIR,
+        windows: dict[str, tuple[int, int, bool]],
+        enforce_spatial_clock: bool,
+        travel_insertions: list[tuple[int, WorldEvent]] | None = None,
+    ) -> list[ReplayViolation]:
+        chapter_no = chapter.chapter_no
+        events = chapter.ordered_events()
+        scenes = iter(sorted(chapter.scenes, key=lambda scene: scene.scene_no))
+        next_scene = next(scenes, None)
+        scene_by_number = {scene.scene_no: scene for scene in chapter.scenes}
+        bad_scenes: set[int] = set()
+        violations = []
+
+        def enter(scene: SceneIR, index: int, clock: WorldEvent | None = None) -> None:
+            issues = _scene_errors(state, chapter_no, scene)
+            if not issues and clock is not None:
+                issues = cls._apply_event(state, clock, windows, enforce_spatial_clock)
+            if not issues and enforce_spatial_clock and scene.region:
+                due = _scene_travel_due(state, scene)
+                if due and clock is None and travel_insertions is not None:
+                    event_id = f"ir-travel:{chapter_no}:{scene.scene_no}"
+                    existing = {event.event_id for event in events}
+                    while event_id in existing:
+                        event_id += ":auto"
+                    clock = WorldEvent(
+                        event_id=event_id,
+                        chapter_no=chapter_no,
+                        scene_no=scene.scene_no,
+                        seq_in_chapter=0,
+                        origin="ON_SCREEN",
+                        op="ADVANCE_CLOCK",
+                        payload={
+                            "elapsed_days_delta": 1,
+                            "current_date": "次日/半日山路后",
+                        },
+                    )
+                    travel_insertions.append((index, clock))
+                    issues = cls._apply_event(state, clock, windows)
+                else:
+                    issues = [
+                        ReplayViolation(
+                            chapter_no=chapter_no,
+                            scene_no=scene.scene_no,
+                            code="SPATIAL_TELEPORT",
+                            detail=f"{actor}: {region} -> {scene.region} without an intervening clock advance",
+                        )
+                        for actor, region in due
+                    ]
+            if issues:
+                bad_scenes.add(scene.scene_no)
+                violations.extend(issues)
+            else:
+                _sync_scene_entry(state, chapter_no, scene)
+
+        for index, event in enumerate(events):
+            leading_clock = None
+            while next_scene is not None and (
+                event.scene_no is not None and next_scene.scene_no <= event.scene_no
+            ):
+                if (
+                    next_scene.scene_no == event.scene_no
+                    and event.op == "ADVANCE_CLOCK"
+                ):
+                    leading_clock = event
+                enter(next_scene, index, leading_clock)
+                next_scene = next(scenes, None)
+            if leading_clock is None and event.scene_no not in bad_scenes:
+                violations.extend(
+                    cls._apply_event(
+                        state,
+                        event,
+                        windows,
+                        enforce_spatial_clock,
+                        scene_by_number.get(event.scene_no),
+                    )
+                )
+        while next_scene is not None:
+            enter(next_scene, len(events))
+            next_scene = next(scenes, None)
+        state.as_of_chapter = chapter_no
+        return violations
+
+    @classmethod
     def replay_volume(
         cls,
         base_state: WorldState,
@@ -500,32 +668,12 @@ class WorldReplayEngine(WorldEngine):
         for chapter in sorted(
             volume_ast.chapters, key=lambda chapter: chapter.chapter_no
         ):
-            events = chapter.ordered_events()
-            scenes = iter(sorted(chapter.scenes, key=lambda scene: scene.scene_no))
-            next_scene = next(scenes, None)
-            bad_scenes = set()
-            before = len(violations)
-            for event in events:
-                while next_scene is not None and (
-                    event.scene_no is not None and next_scene.scene_no <= event.scene_no
-                ):
-                    issues = _enter_scene(state, chapter.chapter_no, next_scene)
-                    if issues:
-                        bad_scenes.add(next_scene.scene_no)
-                        violations.extend(issues)
-                    next_scene = next(scenes, None)
-                if event.scene_no in bad_scenes:
-                    continue
-                issues = cls._apply_event(state, event, windows, enforce_spatial_clock)
-                violations.extend(issues)
-            while next_scene is not None:
-                violations.extend(_enter_scene(state, chapter.chapter_no, next_scene))
-                next_scene = next(scenes, None)
-            state.as_of_chapter = chapter.chapter_no
+            issues = cls._replay_chapter(state, chapter, windows, enforce_spatial_clock)
+            violations.extend(issues)
             snapshots[chapter.chapter_no] = ChapterSnapshotMeta(
                 elapsed_days=state.clock.elapsed_days,
-                event_count=len(events),
-                violation_count=len(violations) - before,
+                event_count=len(chapter.ordered_events()),
+                violation_count=len(issues),
                 world_sha256=canonical_sha256(state.model_dump(mode="json")),
             )
         report = ReplayReport(
@@ -542,6 +690,41 @@ class WorldReplayEngine(WorldEngine):
         )
         report.elapsed_ms = (perf_counter() - started) * 1000
         return report
+
+
+def elaborate_chapter_ir(
+    chapter: ChapterIR, world: WorldState, blueprint: "BookBlueprint | None" = None
+) -> ChapterIR:
+    assert_chapter_mutable(chapter)
+    insertions: list[tuple[int, WorldEvent]] = []
+    windows = blueprint_truth_windows(blueprint) if blueprint is not None else {}
+    WorldReplayEngine._replay_chapter(
+        world.model_copy(deep=True), chapter, windows, True, insertions
+    )
+    if not insertions:
+        return chapter
+
+    ordered = [(event, False) for event in chapter.ordered_events()]
+    for offset, (index, event) in enumerate(insertions):
+        ordered.insert(index + offset, (event, True))
+    updated = {}
+    generated: dict[int, WorldEvent] = {}
+    for seq, (original, is_generated) in enumerate(ordered):
+        event = original.model_copy(update={"seq_in_chapter": seq})
+        if is_generated:
+            generated[event.scene_no] = event
+        else:
+            updated[original.seq_in_chapter] = event
+    changed = chapter.model_copy(deep=True)
+    changed.events = [updated[event.seq_in_chapter] for event in chapter.events]
+    changed.offscreen_events = [
+        updated[event.seq_in_chapter] for event in chapter.offscreen_events
+    ]
+    for scene in changed.scenes:
+        scene.events = [updated[event.seq_in_chapter] for event in scene.events]
+        if clock := generated.get(scene.scene_no):
+            scene.events.insert(0, clock)
+    return changed
 
 
 class FogOfWarProjector:

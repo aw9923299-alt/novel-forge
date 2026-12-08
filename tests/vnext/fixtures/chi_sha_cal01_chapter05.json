@@ -1,0 +1,51 @@
+{
+  "chapter_no": 5,
+  "scenes": [
+    {
+      "scene_no": 1,
+      "region": "赤砂矿",
+      "location": "称重棚",
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "physical_blocking": "火盆在棚柱旁。",
+      "events": [
+        {"event_id":"sample-01","chapter_no":5,"seq_in_chapter":1,"origin":"ON_SCREEN","op":"TRANSFER_PROP","actor_id":"CHAR-02","region":"赤砂矿","payload":{"prop_id":"PROP-03","from_holder_id":"CHAR-02","to_location":"称重棚火盆"}},
+        {"event_id":"sample-02","chapter_no":5,"seq_in_chapter":2,"origin":"ON_SCREEN","op":"SET_BELIEF","actor_id":"CHAR-01","region":"赤砂矿","payload":{"holder_id":"CHAR-01","fact_id":"TRUTH-03","stance":"SUSPECTED","believed_content":"木牌记重可疑。"}}
+      ]
+    },
+    {
+      "scene_no": 2,
+      "region": "赤砂矿",
+      "location": "矿场柴房",
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "events": [
+        {"event_id":"sample-03","chapter_no":5,"seq_in_chapter":3,"origin":"ON_SCREEN","op":"TRANSFER_PROP","actor_id":"CHAR-01","region":"赤砂矿","payload":{"prop_id":"PROP-01","from_holder_id":"CHAR-01","to_holder_id":"CHAR-01"}},
+        {"event_id":"sample-04","chapter_no":5,"seq_in_chapter":4,"origin":"ON_SCREEN","op":"MUTATE_RESOURCE","actor_id":"CHAR-01","region":"赤砂矿","payload":{"owner_id":"CHAR-01","resource_key":"灵石","delta":-40}}
+      ]
+    },
+    {
+      "scene_no": 3,
+      "region": "灰炉坊",
+      "location": "残炉前",
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "events": [
+        {"event_id":"sample-05","chapter_no":5,"seq_in_chapter":5,"origin":"ON_SCREEN","op":"RESOLVE_TRUTH","actor_id":"CHAR-01","region":"灰炉坊","payload":{"truth_id":"TRUTH-03","clue_id":"CLUE-CH04-02"}},
+        {"event_id":"sample-06","chapter_no":5,"seq_in_chapter":6,"origin":"ON_SCREEN","op":"ACTOR_STATUS","actor_id":"CHAR-01","region":"灰炉坊","payload":{"status":"INJURED"}},
+        {"event_id":"sample-07","chapter_no":5,"seq_in_chapter":7,"origin":"ON_SCREEN","op":"TRANSFER_PROP","actor_id":"CHAR-02","region":"灰炉坊","payload":{"prop_id":"PROP-02","from_holder_id":"CHAR-01","to_holder_id":"CHAR-02"}}
+      ]
+    },
+    {
+      "scene_no": 4,
+      "region": "灰炉坊",
+      "location": "值房",
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "events": [
+        {"event_id":"sample-08","chapter_no":5,"seq_in_chapter":8,"origin":"ON_SCREEN","op":"SET_BELIEF","actor_id":"CHAR-01","region":"灰炉坊","payload":{"holder_id":"CHAR-01","fact_id":"TRUTH-03","stance":"TRUE_KNOWN","believed_content":"旧称上的短斤记录对上了。"}},
+        {"event_id":"sample-09","chapter_no":5,"seq_in_chapter":9,"origin":"ON_SCREEN","op":"MOVE_ACTOR","actor_id":"CHAR-01","region":"灰炉坊","payload":{"location":"值房","region":"灰炉坊"}}
+      ]
+    }
+  ]
+}

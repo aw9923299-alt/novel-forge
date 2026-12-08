@@ -2,7 +2,7 @@ WorldEvent 每项键：event_id（卷内唯一）、chapter_no、seq_in_chapter�
 - MOVE_ACTOR：location，角色 ID 放顶层 actor_id 或 payload.actor_id，选填 region。跨区前先推进时间。
 - TRANSFER_PROP：prop_id，from_holder_id/from_location 二选一，to_holder_id/to_location 二选一。双方同地。
 - MUTATE_RESOURCE：owner_id、resource_key、delta（正收负支）。
-- SET_BELIEF：holder_id、fact_id、stance（TRUE_KNOWN/MISLED/SUSPECTED/IGNORANT），选填 believed_content、confidence。
+- SET_BELIEF：holder_id、已登记 fact_id、stance（TRUE_KNOWN/MISLED/SUSPECTED/IGNORANT），选填 confidence。TRUE_KNOWN 可省略或简写 believed_content，引擎按 fact_id 绑定权威文本；MISLED/SUSPECTED 必须填写非空的 believed_content。
 - CHANGE_RELATION：source_id、target_id、stance。
 - ADVANCE_CLOCK：elapsed_days_delta（正整数），选填 current_date。
 - PLANT_LATENT_CLUE：clue_id、surface_desc，选填 location、holder_id、fact_id。

@@ -48,7 +48,7 @@ from .volume_diagnostics import (
     Pass2CompilationResult,
     VolumeDiagnosticScanner,
 )
-from .world_engine import FogOfWarProjector, WorldReplayEngine
+from .world_engine import FogOfWarProjector, WorldReplayEngine, elaborate_chapter_ir
 
 
 class VolumeCompileSummary(Contract):
@@ -633,6 +633,7 @@ class VolumeCompiler:
                 ):
                     raise ValueError("骨架包含禁泄窗内的真相")
                 chapter = _attach_offscreen(chapter, due_events)
+                chapter = elaborate_chapter_ir(chapter, world, self.blueprint)
                 chapter_ir_to_v2_plan_and_skeleton(chapter)
                 trial = VolumeAST.model_validate(
                     {
