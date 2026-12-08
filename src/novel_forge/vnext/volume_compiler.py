@@ -38,6 +38,7 @@ from .models import (
     WorldEvent,
     WorldState,
     canonical_sha256,
+    claim_event_id,
 )
 from .prompting import (
     DEFAULT_PROMPTS,
@@ -102,11 +103,13 @@ class _GeneratedChapter(ChapterIR):
                 scope = scene["scene_no"]
                 if event.scene_no not in (None, scope):
                     continue
-                if event.event_id in scoped:
+                if event.seq_in_chapter in scoped:
                     raise ValueError(
-                        f"event {event.event_id} repeats inside scene events"
+                        f"event sequence {event.seq_in_chapter} repeats inside scene events"
                     )
-                scoped[event.event_id] = event.model_copy(update={"scene_no": scope})
+                scoped[event.seq_in_chapter] = event.model_copy(
+                    update={"scene_no": scope}
+                )
         value = {**value, "scenes": normalized_scenes}
         flat = value.get("events")
         if not isinstance(flat, list):
@@ -115,8 +118,8 @@ class _GeneratedChapter(ChapterIR):
         for raw in flat:
             item = normalize_event_payload(raw)
             event = WorldEvent.model_validate(item)
-            mirror = scoped.get(event.event_id)
-            if mirror is None:
+            mirror = scoped.get(event.seq_in_chapter)
+            if mirror is None or mirror.event_id != event.event_id:
                 retained.append(item)
             elif (
                 event.scene_no not in (None, mirror.scene_no)
@@ -209,7 +212,7 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
         raise ValueError("a renderable chapter needs 3–4 consecutive scenes")
     if due_events:
         ordinal = {
-            event.event_id: seq
+            event.seq_in_chapter: seq
             for seq, event in enumerate(chapter.ordered_events(), len(due_events))
         }
         chapter.offscreen_events = [
@@ -217,15 +220,33 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
             for seq, event in enumerate(due_events)
         ]
         chapter.events = [
-            event.model_copy(update={"seq_in_chapter": ordinal[event.event_id]})
+            event.model_copy(update={"seq_in_chapter": ordinal[event.seq_in_chapter]})
             for event in chapter.events
         ]
         for scene in chapter.scenes:
             scene.events = [
-                event.model_copy(update={"seq_in_chapter": ordinal[event.event_id]})
+                event.model_copy(
+                    update={"seq_in_chapter": ordinal[event.seq_in_chapter]}
+                )
                 for event in scene.events
             ]
     return ChapterIR.model_validate(chapter.model_dump())
+
+
+def _claim_chapter_event_ids(chapter: ChapterIR, occupied: set[str]) -> ChapterIR:
+    by_sequence = {
+        event.seq_in_chapter: event.model_copy(
+            update={"event_id": claim_event_id(event.event_id, occupied)}
+        )
+        for event in chapter.ordered_events()
+    }
+    chapter.offscreen_events = [
+        by_sequence[event.seq_in_chapter] for event in chapter.offscreen_events
+    ]
+    chapter.events = [by_sequence[event.seq_in_chapter] for event in chapter.events]
+    for scene in chapter.scenes:
+        scene.events = [by_sequence[event.seq_in_chapter] for event in scene.events]
+    return chapter
 
 
 class VolumeCompiler:
@@ -542,6 +563,9 @@ class VolumeCompiler:
             if proposal.visibility == "COVERT_OFFSCREEN"
             for event in normalized_daemon_events(proposal)
         ]
+        existing_event_ids = {
+            event.event_id for prior in ast.chapters for event in prior.ordered_events()
+        }
         context = {
             "beat": beat.model_dump(mode="json"),
             "world": self._state_summary(world, number),
@@ -618,6 +642,7 @@ class VolumeCompiler:
                             + "、".join(missing)
                         )
                 chapter = elaborate_chapter_ir(chapter, world, self.blueprint)
+                chapter = _claim_chapter_event_ids(chapter, existing_event_ids.copy())
                 chapter_ir_to_v2_plan_and_skeleton(chapter)
                 trial = VolumeAST.model_validate(
                     {

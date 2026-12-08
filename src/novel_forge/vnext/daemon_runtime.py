@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from pathlib import Path
+from urllib.parse import quote
 
 from pydantic import Field, field_validator, model_validator
 
@@ -232,11 +233,14 @@ class _Move(Contract):
     @field_validator("planned_events", mode="before")
     @classmethod
     def _normalize_payloads(cls, value):
-        return (
-            [normalize_event_payload(item) for item in value]
-            if isinstance(value, list)
-            else value
-        )
+        if not isinstance(value, list):
+            return value
+        return [
+            normalize_event_payload({**item, "event_id": "pending"})
+            if isinstance(item, dict)
+            else item
+            for item in value
+        ]
 
 
 class DaemonRuntime:
@@ -354,10 +358,14 @@ class DaemonRuntime:
                         prompt_tokens=reply.prompt_tokens,
                         completion_tokens=reply.completion_tokens,
                     )
-                    proposal_data = parse_output(reply.text, _Move).model_dump()
-                    proposal_data["proposed_events"] = proposal_data.pop(
-                        "planned_events"
-                    )
+                    move = parse_output(reply.text, _Move)
+                    proposal_data = move.model_dump(exclude={"planned_events"})
+                    # INVARIANT: Escaping the full daemon ID avoids aliases between slugs.
+                    namespace = f"dm:{quote(daemon.daemon_id, safe='')}:ch{chapter_no}_to_{move.execute_at_chapter}:a{number}"
+                    proposal_data["proposed_events"] = [
+                        event.model_copy(update={"event_id": f"{namespace}:{index}"})
+                        for index, event in enumerate(move.planned_events, 1)
+                    ]
                 except (ValueError, RecursionError) as error:
                     evidence["validation"] = validation_detail(error)
                 except RuntimeError as error:

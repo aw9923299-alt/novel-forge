@@ -154,6 +154,16 @@ class WorldEvent(Contract):
         return self
 
 
+def claim_event_id(requested_id: str, occupied: set[str]) -> str:
+    event_id = requested_id
+    suffix = 2
+    while event_id in occupied:
+        event_id = f"{requested_id}~{suffix}"
+        suffix += 1
+    occupied.add(event_id)
+    return event_id
+
+
 class ActorState(Contract):
     actor_id: Identifier
     name: str

@@ -421,7 +421,7 @@ def test_covert_turn_executes_once_as_unscoped_event_and_reaches_the_writer(
     ast, final, director = compiler.run_pass1_forward_ir(1, roadmap, world)
     (event,) = ast.chapters[1].offscreen_events
     assert (event.event_id, event.origin, event.scene_no) == (
-        "daemon-clock",
+        "dm:d:ch1_to_2:a1:1",
         "OFF_SCREEN_DAEMON",
         None,
     )

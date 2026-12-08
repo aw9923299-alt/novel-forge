@@ -18,6 +18,7 @@ from .models import (
     VolumeAST,
     WorldEvent,
     WorldState,
+    claim_event_id,
 )
 from .storage import RevisionConflictError, VNextStore
 from .world_engine import (
@@ -327,6 +328,24 @@ class BackPatchEngine:
     @staticmethod
     def _sandbox(ast: VolumeAST, directive: BackPatchDirective) -> VolumeAST:
         trial = ast.model_copy(deep=True)
+        if directive.tier == "T1_LATENT_ENTITY":
+            occupied = {
+                event.event_id
+                for item in ast.chapters
+                for event in item.ordered_events()
+            }
+            directive = directive.model_copy(
+                update={
+                    "proposed_events": [
+                        event.model_copy(
+                            update={
+                                "event_id": claim_event_id(event.event_id, occupied)
+                            }
+                        )
+                        for event in directive.emitted_events
+                    ]
+                }
+            )
         chapter = next(
             item
             for item in trial.chapters
