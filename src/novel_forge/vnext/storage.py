@@ -21,10 +21,23 @@ from .models import (
     canonical_sha256,
 )
 from .world_engine import assert_chapter_mutable
+from .prompting import VNEXT_CONFIG
 
-_DDL = Path(__file__).resolve().parents[3] / "config" / "vnext" / "schema_postgres.sql"
+_DDL = VNEXT_CONFIG / "schema_postgres.sql"
 _SCHEMA_LOCK = "novel_forge_vnext.schema"
 _VOLUME_LOCK = "novel_forge_vnext.volume"
+_COMPILATION_STATE = "_vnext_workflow_status"
+_STATUS_PROJECTION = {"COMPILING": "DRAFT", "AWAITING_DIRECTOR": "COMPILED"}
+
+
+def _stored_status(ast: VolumeAST) -> tuple[str, dict]:
+    # COMPATIBILITY: The frozen SQL constraint stores the coarse state; JSON retains the workflow state.
+    if _COMPILATION_STATE in ast.roadmap:
+        raise ValueError("roadmap uses a reserved workflow status key")
+    status = _STATUS_PROJECTION.get(ast.status)
+    if status is None:
+        return ast.status, ast.roadmap
+    return status, {**ast.roadmap, _COMPILATION_STATE: ast.status}
 
 
 class VNextStore(Protocol):
@@ -195,6 +208,7 @@ class InMemoryVNextStore:
         key = ast.book_id, ast.volume_no, ast.ast_revision
         report = _report_data(ast, replay_report)
         digest = _digest(ast)
+        _stored_status(ast)
         with self._lock:
             if key in self._asts:
                 if _digest(self._asts[key]) != digest or not _same_report(
@@ -414,6 +428,7 @@ class PostgresVNextStore:
         key = ast.book_id, ast.volume_no, ast.ast_revision
         report = _report_data(ast, replay_report)
         digest = _digest(ast)
+        status, roadmap = _stored_status(ast)
         with self._write_volume(*key[:2]) as cursor:
             existing = cursor.execute(
                 """
@@ -441,9 +456,9 @@ class PostgresVNextStore:
                 """,
                 (
                     *key,
-                    ast.status,
+                    status,
                     ast.base_world_chapter,
-                    Jsonb(ast.roadmap),
+                    Jsonb(roadmap),
                     Jsonb(report) if report is not None else None,
                     digest,
                     Jsonb(ast.model_dump(mode="json").get("foreshadowing_edges", [])),
@@ -533,6 +548,13 @@ class PostgresVNextStore:
         if row is None:
             return None
         digest = row.pop("ast_sha256")
+        status = row["roadmap"].pop(_COMPILATION_STATE, None)
+        if status is not None:
+            if _STATUS_PROJECTION.get(status) != row["status"]:
+                raise ValueError(
+                    "volume workflow status differs from its SQL projection"
+                )
+            row["status"] = status
         ast = VolumeAST.model_validate(row)
         if _digest(ast) != digest:
             raise ValueError("volume content differs from its stored digest")
@@ -595,10 +617,10 @@ class PostgresVNextStore:
             cursor.execute(
                 """
                 UPDATE novel_forge_vnext.volume_compilations
-                SET status = %s, ast_sha256 = %s, replay_report_json = NULL
+                SET status = %s, ast_sha256 = %s, replay_report_json = NULL, roadmap_json = %s
                 WHERE book_id = %s AND volume_no = %s AND ast_revision = %s
                 """,
-                (ast.status, _digest(ast), *key),
+                (ast.status, _digest(ast), Jsonb(ast.roadmap), *key),
             )
 
     def query_events_by_entities(

@@ -1,6 +1,20 @@
 """CONSTRAINT: V-Next consumes V2 blueprints through a read-only bridge."""
 
 from .back_patcher import BackPatchEngine, ChapterReconciler
+from .daemon_runtime import (
+    DaemonArbitrator,
+    DaemonRuntime,
+    derive_default_daemons,
+    select_triggered_daemons,
+)
+from .lowering import chapter_ir_to_v2_plan_and_skeleton, world_state_to_v2_ledger
+from .reconciler import LLMChapterReconciler
+from .rendering import ChapterNotLockedError, Pass4RenderReport
+from .volume_compiler import (
+    ChapterCompilationError,
+    VolumeCompiler,
+    VolumeCompileSummary,
+)
 from .blueprint_bridge import (
     bootstrap_director_from_blueprint,
     bootstrap_world_from_blueprint,
@@ -19,6 +33,8 @@ from .models import (
     ActorRegionVisit,
     ActorState,
     ActorStatus,
+    ArbitrationDecision,
+    ArbitrationStatus,
     BackPatchAttemptResult,
     BackPatchBatchReport,
     BackPatchDirective,
@@ -27,10 +43,14 @@ from .models import (
     BackPatchTier,
     BeliefStance,
     ChapterIR,
+    ChapterBeatSpec,
     ChapterLifecycle,
     ChapterSnapshotMeta,
     DaemonMoveProposal,
     DaemonProfile,
+    DaemonTurnRecord,
+    DaemonTrigger,
+    DaemonVisibility,
     EpistemicEdge,
     EventOp,
     EventOrigin,
@@ -48,6 +68,7 @@ from .models import (
     VisibleFaction,
     VolumeAST,
     VolumeCompilationStatus,
+    VolumeRoadmap,
     WakeupCandidate,
     WakeupEventSummary,
     WorldClockState,
@@ -82,6 +103,25 @@ from .volume_diagnostics import (
 )
 
 __all__ = [
+    "ArbitrationDecision",
+    "ArbitrationStatus",
+    "ChapterBeatSpec",
+    "ChapterCompilationError",
+    "ChapterNotLockedError",
+    "DaemonArbitrator",
+    "DaemonRuntime",
+    "DaemonTurnRecord",
+    "DaemonTrigger",
+    "DaemonVisibility",
+    "LLMChapterReconciler",
+    "Pass4RenderReport",
+    "VolumeCompiler",
+    "VolumeCompileSummary",
+    "VolumeRoadmap",
+    "chapter_ir_to_v2_plan_and_skeleton",
+    "derive_default_daemons",
+    "select_triggered_daemons",
+    "world_state_to_v2_ledger",
     "ActorRegionVisit",
     "ActorState",
     "ActorStatus",

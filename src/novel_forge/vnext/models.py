@@ -49,8 +49,25 @@ ChapterLifecycle = Literal[
     "DRAFT_IR", "PATCHED_IR", "LOCKED_IR", "RENDERED_PROSE", "PUBLISHED_FROZEN"
 ]
 VolumeCompilationStatus = Literal[
-    "DRAFT", "COMPILED", "REJECTED", "LOCKED", "PARTIALLY_LOCKED"
+    "DRAFT",
+    "COMPILED",
+    "REJECTED",
+    "LOCKED",
+    "PARTIALLY_LOCKED",
+    "COMPILING",
+    "AWAITING_DIRECTOR",
 ]
+DaemonVisibility = Literal["COVERT_OFFSCREEN", "DIRECT_COLLISION", "OVERT_PRESSURE"]
+DaemonTrigger = Literal["PERIODIC_TICK", "EVENT_INTERRUPT"]
+ArbitrationStatus = Literal[
+    "ACCEPTED_OFFSCREEN",
+    "ACCEPTED_COLLISION",
+    "REJECTED_WINDOW",
+    "REJECTED_RESOURCE",
+    "REJECTED_GUARDRAIL",
+    "REJECTED_INVALID",
+]
+ChapterMode = Literal["setup", "escalation", "reversal", "volume_climax", "finale"]
 EntityKind = Literal["actor", "prop", "faction", "clue"]
 Positive = Annotated[int, Field(ge=1)]
 Nonnegative = Annotated[int, Field(ge=0)]
@@ -289,15 +306,54 @@ class PayoffDebtRecord(Contract):
     paid_chapter: Nonnegative | None = None
 
 
+class ArbitrationDecision(Contract):
+    status: ArbitrationStatus
+    reason: str = ""
+
+    @property
+    def accepted(self) -> bool:
+        return self.status in {"ACCEPTED_OFFSCREEN", "ACCEPTED_COLLISION"}
+
+
 class DaemonMoveProposal(Contract):
     turn_id: Identifier
     daemon_id: Identifier
     triggered_at_chapter: Positive
     trigger_reason: str
     fog_of_war_sha256: str
-    proposed_events: list[WorldEvent] = Field(default_factory=list)
+    proposed_events: list[WorldEvent] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("proposed_events", "planned_events"),
+    )
     rationale: str = ""
     arbitration_status: Literal["PENDING", "ACCEPTED", "REJECTED"] = "PENDING"
+    execute_at_chapter: Positive | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    visibility: DaemonVisibility = Field(
+        default="DIRECT_COLLISION", exclude_if=lambda v: v == "DIRECT_COLLISION"
+    )
+    observable_tell: str = Field(default="", exclude_if=lambda v: not v)
+    decision: ArbitrationDecision | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    call_evidence: dict[str, JsonValue] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+
+    @property
+    def planned_events(self) -> list[WorldEvent]:
+        return self.proposed_events
+
+
+class DaemonTurnRecord(Contract):
+    proposal: DaemonMoveProposal
+    decision: ArbitrationDecision
+    attempt_no: Positive
+
+    @property
+    def fog_of_war_sha256(self) -> str:
+        return self.proposal.fog_of_war_sha256
 
 
 class BackPatchDirective(Contract):
@@ -308,6 +364,8 @@ class BackPatchDirective(Contract):
     tier: BackPatchTier
     status: Literal["PENDING", "APPLIED", "REJECTED"] = "PENDING"
     rationale: str = ""
+    insertion_instruction: str = Field(default="", exclude_if=lambda v: not v)
+    must_not_reveal: str | list[str] = Field(default="", exclude_if=lambda v: not v)
     proposed_events: list[WorldEvent] = Field(
         default_factory=list,
         validation_alias=AliasChoices("proposed_events", "emitted_events"),
@@ -347,6 +405,9 @@ class DirectorState(Contract):
     payoff_bank: dict[str, PayoffDebtRecord] = Field(default_factory=dict)
     tactics_history: dict[int, list[str]] = Field(default_factory=dict)
     pending_daemon_moves: list[DaemonMoveProposal] = Field(default_factory=list)
+    last_triggered_chapter: dict[str, int] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
     foreshadowing_edges: list[ForeshadowingEdge] = Field(default_factory=list)
 
 
@@ -360,6 +421,15 @@ class SceneIR(Contract):
     obstacle: str = ""
     turn: str = ""
     exit_state: str = ""
+    entry_physical_state: str = Field(default="", exclude_if=lambda v: not v)
+    exit_physical_state: str = Field(default="", exclude_if=lambda v: not v)
+    physical_blocking: str = Field(default="", exclude_if=lambda v: not v)
+    key_dialogue_beats: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
+    concrete_details: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     events: list[WorldEvent] = Field(default_factory=list)
     back_patch_directives: list[BackPatchDirective] = Field(
         default_factory=list, exclude_if=lambda value: not value
@@ -377,6 +447,9 @@ class ChapterIR(Contract):
     ending_hook: str = ""
     scenes: list[SceneIR] = Field(default_factory=list)
     events: list[WorldEvent] = Field(default_factory=list)
+    offscreen_events: list[WorldEvent] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     ir_revision: Positive = Field(default=1, exclude_if=lambda value: value == 1)
     chapter_mode: str = Field(default="", exclude_if=lambda value: not value)
     setup_ids_planted: list[Identifier] = Field(
@@ -391,12 +464,23 @@ class ChapterIR(Contract):
 
     def ordered_events(self) -> list[WorldEvent]:
         return sorted(
-            [*self.events, *(event for scene in self.scenes for event in scene.events)],
+            [
+                *self.offscreen_events,
+                *self.events,
+                *(event for scene in self.scenes for event in scene.events),
+            ],
             key=lambda event: event.seq_in_chapter,
         )
 
     @model_validator(mode="after")
     def _bind_timeline(self) -> "ChapterIR":
+        if any(
+            event.origin != "OFF_SCREEN_DAEMON" or event.scene_no is not None
+            for event in self.offscreen_events
+        ):
+            raise ValueError(
+                "offscreen_events require unscoped OFF_SCREEN_DAEMON events"
+            )
         scene_numbers = {scene.scene_no for scene in self.scenes}
         if len(scene_numbers) != len(self.scenes):
             raise ValueError("scene numbers must be unique within a chapter")
@@ -479,6 +563,35 @@ class DaemonProfile(Contract):
     constraints: list[str] = Field(default_factory=list)
     watched_entities: list[str] = Field(default_factory=list)
     trigger_conditions: list[str] = Field(default_factory=list)
+    trigger_interval_chapters: Positive = 3
+
+
+class ChapterBeatSpec(Contract):
+    chapter_no: Positive
+    working_title: Identifier
+    chapter_mode: ChapterMode
+    core_conflict: str = Field(min_length=1, max_length=120)
+    payoff_tier: Literal["micro_win", "mid_climax", "grand_payoff"]
+    key_turn: str = Field(min_length=1, max_length=120)
+    target_entities: list[str] = Field(default_factory=list)
+    active_regions: list[str] = Field(default_factory=list)
+
+
+class VolumeRoadmap(Contract):
+    volume_no: Positive
+    chapter_start: Positive
+    chapter_end: Positive
+    strategy_label: Identifier
+    chapters: list[ChapterBeatSpec]
+    selection_rationale: str = ""
+
+    @model_validator(mode="after")
+    def _check_span(self) -> "VolumeRoadmap":
+        if self.chapter_end < self.chapter_start or [
+            beat.chapter_no for beat in self.chapters
+        ] != list(range(self.chapter_start, self.chapter_end + 1)):
+            raise ValueError("roadmap must cover the requested chapters in order")
+        return self
 
 
 class VisibleEvent(Contract):

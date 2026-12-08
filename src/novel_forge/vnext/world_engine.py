@@ -607,7 +607,9 @@ class FogOfWarProjector:
                 )
             tell = (
                 event.observable_tell
-                if public or watch.intersection(event.entity_refs)
+                if public
+                or event.region in watch
+                or watch.intersection(event.entity_refs)
                 else ""
             )
             if not public and not tell.strip():

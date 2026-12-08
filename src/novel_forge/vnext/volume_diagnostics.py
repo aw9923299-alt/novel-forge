@@ -13,6 +13,7 @@ from pydantic import Field, ValidationError
 
 from .back_patcher import EDITABLE_LIFECYCLES, BackPatchEngine, ChapterReconciler
 from .blueprint_bridge import blueprint_truth_windows
+from .prompting import DEFAULT_PROMPTS, event_contract
 from .models import (
     BackPatchBatchReport,
     BackPatchDirective,
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
     from novel_forge.v2.llm_port import LLMClient
     from novel_forge.v2.models import BookBlueprint
 
-_PROMPTS = Path(__file__).resolve().parents[3] / "config" / "vnext" / "prompts"
 DiagnosticCode = Literal[
     "ORPHAN_SETUP", "UNSEEDED_PAYOFF", "CLIMAX_DEUS_EX_MACHINA", "PACING_FLATLINE"
 ]
@@ -279,7 +279,7 @@ class ForeshadowingCompiler:
         self,
         llm_port: "LLMClient",
         back_patch_engine: BackPatchEngine,
-        prompts_dir: Path = _PROMPTS,
+        prompts_dir: Path = DEFAULT_PROMPTS,
     ) -> None:
         self.llm_port = llm_port
         self.engine = back_patch_engine
@@ -314,6 +314,7 @@ class ForeshadowingCompiler:
                     )
                 )
             user = self._render(template, ast, diagnostics, blueprint)
+            user += "\n\n" + event_contract(self.prompts_dir)
             directives, receipt, error = self._request(ast, round_no, system, user)
             receipts.append(receipt)
             if receipt.validation == "INVALID" and retry_available:

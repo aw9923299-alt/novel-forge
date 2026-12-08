@@ -190,6 +190,9 @@ def _merge_scene_events(
                 for index, event in enumerate(timeline)
             }
         )
+    chapter.offscreen_events = [
+        replacements.get(event.event_id, event) for event in chapter.offscreen_events
+    ]
     chapter.events = [
         replacements.get(event.event_id, event) for event in chapter.events
     ]

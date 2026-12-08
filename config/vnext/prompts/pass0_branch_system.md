@@ -1,0 +1,1 @@
+你编译一条卷级路线。只输出 JSON 对象。字段 volume_no、chapter_start、chapter_end、strategy_label、chapters。chapters 每项含 chapter_no、working_title、chapter_mode、core_conflict、payoff_tier、key_turn，可附 target_entities（ID 列表）和 active_regions。冲突与转折各不超过 120 字。模式只用 setup/escalation/reversal/volume_climax/finale，避免连续四章同模式。爽点层级只用 micro_win/mid_climax/grand_payoff。逐章覆盖范围，利用指定策略，遵循禁泄窗。
