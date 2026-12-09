@@ -1,6 +1,9 @@
 """COMPATIBILITY: Lowering projects compiled facts into the existing V2 writer contracts."""
 
+from __future__ import annotations
+
 from collections import defaultdict
+from typing import TYPE_CHECKING
 import re
 
 from pydantic import BaseModel
@@ -11,6 +14,7 @@ from novel_forge.v2.models import (
     ChapterPlan,
     ChapterSkeleton,
     CharacterState,
+    EntityEventRecord,
     FactionState,
     GenreFacets,
     InformationGap,
@@ -24,7 +28,10 @@ from novel_forge.v2.models import (
     WorldClock,
 )
 
-from .models import ChapterIR, DirectorState, SceneIR, WorldState
+from .models import ChapterIR, DirectorState, SceneIR, WorldEvent, WorldState
+
+if TYPE_CHECKING:
+    from .volume_context import VolumeContext
 
 _MODES = {"setup", "escalation", "reversal", "volume_climax", "finale"}
 
@@ -166,8 +173,26 @@ class WriterTruthMask:
 
 
 def world_state_to_v2_ledger(
-    world_state: WorldState, director_state: DirectorState, blueprint: BookBlueprint
+    world_state: WorldState | VolumeContext,
+    director_state: DirectorState | None = None,
+    blueprint: BookBlueprint | None = None,
+    *,
+    blueprint_sha256: str | None = None,
 ) -> StateLedger:
+    if not isinstance(world_state, WorldState):
+        if (
+            director_state is not None
+            or blueprint is not None
+            or blueprint_sha256 is not None
+        ):
+            raise ValueError("volume context supplies every ledger projection input")
+        context = world_state
+        world_state = context.base_world
+        director_state = context.director_state
+        blueprint = context.effective_blueprint
+        blueprint_sha256 = context.frozen_blueprint_digest
+    if director_state is None or blueprint is None:
+        raise ValueError("world projection needs its director and effective blueprint")
     if (
         world_state.book_id != director_state.book_id
         or blueprint.book_id != world_state.book_id
@@ -257,13 +282,16 @@ def world_state_to_v2_ledger(
         (
             volume.volume_goal
             for volume in blueprint.volumes
-            if volume.volume_no == director_state.volume_no
+            if volume.chapter_start
+            <= max(1, world_state.as_of_chapter)
+            <= volume.chapter_end
         ),
         "",
     )
     return StateLedger(
         book_id=world_state.book_id,
         current_chapter=world_state.as_of_chapter,
+        blueprint_sha256=blueprint_sha256,
         world_rules_summary=rules[:1500],
         volume_arc_goal=goal,
         characters=characters,
@@ -394,3 +422,78 @@ def chapter_ir_to_v2_plan_and_skeleton(
     return plan, ChapterSkeleton(
         chapter_no=chapter_ir.chapter_no, scenes=skeleton_scenes
     )
+
+
+def derive_v2_entity_events(
+    chapter_ir: ChapterIR,
+    world_events: list[WorldEvent],
+    chapter_prose_summary: str,
+    *,
+    world_state: WorldState | None = None,
+) -> list[EntityEventRecord]:
+    """Index accepted changes without asking a model to infer narrative facts."""
+    kinds = {}
+    names = {}
+    snapshots = {}
+    if world_state is not None:
+        for kind, table in (
+            ("character", world_state.actors),
+            ("prop", world_state.props),
+            ("faction", world_state.factions),
+            ("clue", world_state.latent_clues),
+        ):
+            for key, item in table.items():
+                kinds[key] = kind
+                names[key] = getattr(item, "name", getattr(item, "surface_desc", key))
+                snapshots[key] = item.model_dump(mode="json")
+    mentioned = {key for scene in chapter_ir.scenes for key in scene.cast_ids}
+    for key in mentioned:
+        kinds.setdefault(key, "character")
+    evidence = defaultdict(list)
+    fields = {
+        "actor_id": "character",
+        "from_holder_id": "character",
+        "to_holder_id": "character",
+        "holder_id": "character",
+        "prop_id": "prop",
+        "faction_id": "faction",
+        "clue_id": "clue",
+    }
+    for event in sorted(world_events, key=lambda item: item.seq_in_chapter):
+        if event.chapter_no != chapter_ir.chapter_no:
+            raise ValueError("entity evidence belongs to a different chapter")
+        for field, kind in fields.items():
+            value = event.payload.get(field)
+            if isinstance(value, str):
+                kinds.setdefault(value, kind)
+        if event.actor_id:
+            kinds.setdefault(event.actor_id, "character")
+        for key in event.entity_refs:
+            if key in kinds:
+                mentioned.add(key)
+                evidence[key].append(event.op)
+    result = []
+    for key in sorted(mentioned):
+        kind = kinds[key]
+        # The V2 contract provides three kinds. Reserve a distinct ID for clue rows.
+        identity = f"clue:{key}" if kind == "clue" else key
+        if kind == "clue":
+            while world_state and identity in world_state.props:
+                identity = "clue:" + identity
+        ops = list(dict.fromkeys(evidence[key]))
+        result.append(
+            EntityEventRecord(
+                entity_type="prop" if kind == "clue" else kind,
+                entity_id=identity,
+                entity_name=names.get(key, key),
+                chapter_no=chapter_ir.chapter_no,
+                summary=("、".join(ops) or "角色出场")[:120],
+                prose_excerpt=chapter_prose_summary[:300],
+                state_snapshot={
+                    **snapshots.get(key, {}),
+                    "entity_kind": kind,
+                    "source_id": key,
+                },
+            )
+        )
+    return result

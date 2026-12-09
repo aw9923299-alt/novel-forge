@@ -582,6 +582,7 @@ class WorldReplayEngine(WorldEngine):
         windows: dict[str, tuple[int, int, bool]],
         enforce_spatial_clock: bool,
         travel_insertions: list[tuple[int, WorldEvent]] | None = None,
+        scene_entries: dict[int, WorldState] | None = None,
     ) -> list[ReplayViolation]:
         chapter_no = chapter.chapter_no
         events = chapter.ordered_events()
@@ -592,6 +593,8 @@ class WorldReplayEngine(WorldEngine):
         violations = []
 
         def enter(scene: SceneIR, index: int, clock: WorldEvent | None = None) -> None:
+            if scene_entries is not None:
+                scene_entries[scene.scene_no] = state.model_copy(deep=True)
             issues = _scene_errors(state, chapter_no, scene)
             if not issues and clock is not None:
                 issues = cls._apply_event(state, clock, windows, enforce_spatial_clock)

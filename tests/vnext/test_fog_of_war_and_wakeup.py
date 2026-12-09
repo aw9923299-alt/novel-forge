@@ -197,6 +197,8 @@ def test_100_chapters_wakes_char_old_and_seal_without_naming_them(make_event, an
             ),
         ],
     )
+    for committed in chapters[:84]:
+        committed.lifecycle = "RENDERED_PROSE"
     ast = VolumeAST(book_id=book, volume_no=1, chapters=chapters)
     store = InMemoryVNextStore()
     store.save_volume_compilation(ast)

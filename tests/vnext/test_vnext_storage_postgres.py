@@ -4,6 +4,8 @@ from uuid import uuid4
 import psycopg
 import pytest
 
+from novel_forge.vnext.models import canonical_sha256
+
 from novel_forge.vnext import (
     BackPatchDirective,
     ChapterIR,
@@ -78,18 +80,40 @@ def test_transactional_ast_and_index_roundtrip(store, book, make_event):
     )
     assert store.get_volume_ast(book, 1) == ast
     queried = store.query_events_by_entities(
-        book, ["captain", "pilot"], ["南湾"], 3, 10
+        book,
+        ["captain", "pilot"],
+        ["南湾"],
+        3,
+        10,
+        scope="selected_revision",
+        selected_revision=(1, 1),
     )
     assert [event.event_id for event in queried] == [event2.event_id, event1.event_id]
     assert queried[0].scene_no == 1 and queried[0].entity_refs == ["dockers", "pilot"]
     assert queried[1].preconditions == event1.preconditions
     assert [
         event.event_id
-        for event in store.query_events_by_entities(book, (), ["北湾"], 3, 1)
+        for event in store.query_events_by_entities(
+            book,
+            (),
+            ["北湾"],
+            3,
+            1,
+            scope="selected_revision",
+            selected_revision=(1, 1),
+        )
     ] == [event2.event_id]
     assert [
         event.event_id
-        for event in store.query_events_by_entities(book, ["dockers"], (), 2, 1)
+        for event in store.query_events_by_entities(
+            book,
+            ["dockers"],
+            (),
+            2,
+            1,
+            scope="selected_revision",
+            selected_revision=(1, 1),
+        )
     ] == [event1.event_id]
     assert not store.query_events_by_entities("other-book", ["dockers"], (), 3, None)
     with pytest.raises(ValueError, match="does not bind"):
@@ -126,10 +150,14 @@ def test_chapter_update_replaces_event_index_and_preserves_prior_revision(
     assert store.get_volume_ast(book, 1, 1) == prior
     latest = store.get_volume_ast(book, 1)
     assert latest.chapters == [updated] and latest.status == "DRAFT"
-    assert not store.query_events_by_entities(book, ["pilot"], (), 2, 5)
+    assert not store.query_events_by_entities(
+        book, ["pilot"], (), 2, 5, scope="selected_revision", selected_revision=(1, 2)
+    )
     store.delete_volume_revision(book, 1, 2)
     assert store.get_volume_ast(book, 1) == prior
-    assert store.query_events_by_entities(book, ["pilot"], (), 2, 1) == [event]
+    assert store.query_events_by_entities(
+        book, ["pilot"], (), 2, 1, scope="selected_revision", selected_revision=(1, 1)
+    ) == [event]
 
 
 def test_published_frozen_blocks_writes_deletes_and_revisions(store, book, make_event):
@@ -203,6 +231,7 @@ def test_postgres_schema_is_idempotent_and_gin_supports_overlap(postgres_dsn):
             "world_events",
             "back_patches",
             "daemon_turns",
+            "run_checkpoints",
         }
         indexes = dict(
             db.execute(
@@ -288,3 +317,84 @@ def test_training_archive_concurrent_atomic_appends_and_validation(tmp_path):
     with pytest.raises(ValueError, match="partial last record"):
         append_skeleton_prose_pair(path, pair)
     assert path.read_bytes() == existing
+
+
+def test_training_shards_are_immutable_and_merge_in_numeric_order(tmp_path):
+    from novel_forge.vnext import training_archive as archive
+
+    pair_data = dict(
+        book_id="harbor",
+        volume_no=1,
+        scene_no=1,
+        scene_ir_json={},
+        world_slice_summary="渡口",
+        generated_prose="起潮",
+        schema_version=2,
+        entry_state_hash="a" * 64,
+        writer_input_hash=canonical_sha256({"system": "写手", "user": "入场"}),
+        writer_input={"system": "写手", "user": "入场"},
+        scene_contract_hash=canonical_sha256({}),
+        commit_manifest_hash="d" * 64,
+    )
+    for n in (65536, 100, 99):
+        pair = archive.SkeletonProsePair(chapter_no=n, **pair_data)
+        path = archive.write_training_shard(tmp_path, pair)
+        original = path.stat()
+        assert path == tmp_path / f"training_shards/vol01/ch{n:02d}_s01.json"
+        archive.write_training_shard(tmp_path, pair)
+        assert path.stat().st_mtime_ns == original.st_mtime_ns
+        with pytest.raises(ValueError, match="conflict"):
+            archive.write_training_shard(
+                tmp_path, pair.model_copy(update={"generated_prose": "退潮"})
+            )
+    target = tmp_path / "merged.jsonl"
+    assert (
+        archive.export_training_pairs_jsonl(tmp_path / "training_shards", target) == 3
+    )
+    raw = target.read_bytes()
+    assert [
+        archive.SkeletonProsePair.model_validate_json(s).chapter_no
+        for s in raw.splitlines()
+    ] == [99, 100, 65536]
+    archive.export_training_pairs_jsonl(tmp_path / "training_shards", target)
+    assert target.read_bytes() == raw
+
+
+def test_export_preserves_legacy_book_rows_and_editor_corrections(tmp_path):
+    from novel_forge.vnext import training_archive as archive
+
+    target = tmp_path / "training_pairs.jsonl"
+    first = archive.SkeletonProsePair(
+        book_id="book",
+        volume_no=1,
+        chapter_no=1,
+        scene_no=1,
+        scene_ir_json={},
+        world_slice_summary="码头",
+        generated_prose="开门",
+        human_edited_prose="推开门",
+    )
+    target.write_text(
+        first.model_dump_json(exclude_unset=True) + "\n", encoding="utf-8"
+    )
+    second = first.model_copy(
+        update={
+            "chapter_no": 2,
+            "schema_version": 2,
+            "writer_input": {"system": "写手", "user": "码头"},
+            "entry_state_hash": "1" * 64,
+            "writer_input_hash": canonical_sha256({"system": "写手", "user": "码头"}),
+            "scene_contract_hash": canonical_sha256({}),
+            "commit_manifest_hash": "4" * 64,
+            "human_edited_prose": None,
+        }
+    )
+    archive.write_training_shard(tmp_path, second)
+    assert (
+        archive.export_training_pairs_jsonl(tmp_path / "training_shards", target) == 2
+    )
+    restored = [
+        archive.SkeletonProsePair.model_validate_json(line)
+        for line in target.read_bytes().splitlines()
+    ]
+    assert restored == [first, second]

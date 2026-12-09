@@ -91,7 +91,13 @@ def query_pacing_templates(
     return matches
 
 
+class _WriterInput(LabContract):
+    system: str
+    user: str
+
+
 class _TrainingPair(LabContract):
+    writer_input: _WriterInput | None = None
     book_id: Text
     volume_no: Positive
     chapter_no: Positive
@@ -110,7 +116,16 @@ def _pairs(source: Path, output: Path) -> Iterator[_TrainingPair]:
         for number, line in enumerate(stream, 1):
             if line.strip():
                 try:
-                    yield _TrainingPair.model_validate(decode_json(line))
+                    raw = decode_json(line)
+                    if isinstance(raw, dict) and "schema_version" in raw:
+                        from novel_forge.vnext.training_archive import SkeletonProsePair
+
+                        shard = SkeletonProsePair.model_validate(raw)
+                        yield _TrainingPair.model_validate(
+                            shard.model_dump(include=set(_TrainingPair.model_fields))
+                        )
+                    else:
+                        yield _TrainingPair.model_validate(raw)
                 except (ValidationError, ValueError, RecursionError):
                     raise ValueError(
                         f"invalid training pair at line {number}"
@@ -123,8 +138,10 @@ def _metadata(pair: _TrainingPair) -> dict:
     )
 
 
-def _writer_input(pair: _TrainingPair) -> str:
-    return canonical_json(
+def _writer_messages(pair: _TrainingPair) -> tuple[str, str]:
+    if pair.writer_input is not None:
+        return pair.writer_input.system, pair.writer_input.user
+    return _WRITER_SYSTEM, canonical_json(
         {
             "scene_ir": pair.scene_ir_json,
             "world_slice_summary": pair.world_slice_summary,
@@ -149,11 +166,12 @@ def export_sft_dataset(
             prose = edited if author_edited else pair.generated_prose
             if not prose.strip():
                 continue
+            system, user = _writer_messages(pair)
             yield canonical_json(
                 {
                     "messages": [
-                        {"role": "system", "content": _WRITER_SYSTEM},
-                        {"role": "user", "content": _writer_input(pair)},
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
                         {"role": "assistant", "content": prose},
                     ],
                     "metadata": {**_metadata(pair), "human_edited": author_edited},
@@ -176,7 +194,7 @@ def export_dpo_dataset(training_pairs_jsonl: Path, output_jsonl: Path) -> int:
                 continue
             yield canonical_json(
                 {
-                    "prompt": _WRITER_SYSTEM + "\n\n" + _writer_input(pair),
+                    "prompt": "\n\n".join(_writer_messages(pair)),
                     "chosen": edited,
                     "rejected": generated,
                     "metadata": _metadata(pair),

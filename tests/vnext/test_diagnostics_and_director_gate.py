@@ -248,7 +248,7 @@ def test_manual_import_commits_valid_edit_and_rejects_wrong_prop_owner(
         import_manual_chapter_edit(locked.volume_ast, base, path, store)
 
 
-def test_sliding_window_blocks_old_patches_and_freezes_only_locked_chapters(
+def test_sliding_window_blocks_old_patches_and_refuses_unrendered_chapters(
     slice2_volume, make_patch
 ):
     ast, base = slice2_volume(12)
@@ -283,14 +283,13 @@ def test_sliding_window_blocks_old_patches_and_freezes_only_locked_chapters(
     with pytest.raises(ImmutableChapterError):
         freeze_published_chapters(patched, store, [1, 7])
     assert store.get_volume_ast(ast.book_id, 1) == patched
-    published = freeze_published_chapters(patched, store, [1])
-    assert published.chapters[0].lifecycle == "PUBLISHED_FROZEN"
-    assert published.ast_revision == 4
-    final = lock_chapters(published, base, store)
+    with pytest.raises(ImmutableChapterError, match="LOCKED_IR"):
+        freeze_published_chapters(patched, store, [1])
+    final = lock_chapters(patched, base, store)
     assert final.locked_chapters == list(range(5, 13))
     assert (
         final.volume_ast.status == "LOCKED"
-        and final.volume_ast.chapters[0].lifecycle == "PUBLISHED_FROZEN"
+        and final.volume_ast.chapters[0].lifecycle == "LOCKED_IR"
     )
 
 
@@ -362,7 +361,15 @@ def test_postgres_audit_and_sliding_lock_revision_share_the_latest_volume(
     assert len(fresh.list_back_patches(ast.book_id, 1, 3)) == 4
     assert [
         (event.op, event.origin)
-        for event in fresh.query_events_by_entities(ast.book_id, ["key"], [], 12, 1)
+        for event in fresh.query_events_by_entities(
+            ast.book_id,
+            ["key"],
+            [],
+            12,
+            1,
+            scope="selected_revision",
+            selected_revision=(1, 3),
+        )
     ] == [("PLANT_LATENT_PROP", "BACK_PATCH")]
     with psycopg.connect(postgres_dsn) as db:
         revisions = db.execute(
@@ -378,11 +385,21 @@ def test_postgres_audit_and_sliding_lock_revision_share_the_latest_volume(
         (3, "PARTIALLY_LOCKED"),
     ]
     assert revisions[1][2] == lock.ast_sha256
-    published = freeze_published_chapters(updated, fresh, [1, 2])
-    assert [chapter.lifecycle for chapter in published.chapters[:4]] == [
-        "PUBLISHED_FROZEN",
-        "PUBLISHED_FROZEN",
-        "LOCKED_IR",
-        "LOCKED_IR",
-    ]
-    assert fresh.get_volume_ast(ast.book_id, 1) == published
+    with pytest.raises(ImmutableChapterError, match="LOCKED_IR"):
+        freeze_published_chapters(updated, fresh, [1, 2])
+    assert fresh.get_volume_ast(ast.book_id, 1) == updated
+
+
+def test_freeze_requires_committed_proof_before_any_transition(slice2_volume):
+    from novel_forge.vnext import director_gate
+    from novel_forge.v2.storage import InMemoryStoryStore
+
+    ast, base = slice2_volume(2)
+    store = InMemoryVNextStore()
+    store.save_volume_compilation(ast)
+    locked = lock_chapters(ast, base, store).volume_ast
+    with pytest.raises(director_gate.ChapterNotPublishedReadyError, match="LOCKED_IR"):
+        freeze_published_chapters(
+            locked, store, [1, 2], story_store=InMemoryStoryStore()
+        )
+    assert store.get_volume_ast(ast.book_id, 1) == locked

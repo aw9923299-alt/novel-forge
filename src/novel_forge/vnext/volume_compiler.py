@@ -1,6 +1,7 @@
 """INVARIANT: Volume compilation admits objective events through deterministic replay."""
 
 from collections.abc import Iterable
+from copy import copy
 from itertools import groupby
 from pathlib import Path
 
@@ -11,9 +12,10 @@ from novel_forge.v2.models import BookBlueprint
 from novel_forge.v2.storage import StoryStore
 
 from .back_patcher import BackPatchEngine
+from .checkpoints import RunCheckpoint, stage_route
+from .volume_context import VolumeContext, build_volume_context
 from .blueprint_bridge import (
     bootstrap_director_from_blueprint,
-    bootstrap_world_from_blueprint,
     blueprint_truth_windows,
 )
 from .daemon_runtime import (
@@ -21,13 +23,13 @@ from .daemon_runtime import (
     DaemonRuntime,
     derive_default_daemons,
     normalized_daemon_events,
+    select_triggered_daemons,
 )
 from .director_gate import export_director_review
 from .lab_bridge import LabAdvisoryContext, render_pass0_advisory, render_pass1_advisory
 from .lowering import chapter_ir_to_v2_plan_and_skeleton
 from .memory_wakeup import GraphWakeupEngine
 from .models import (
-    ChapterBeatSpec,
     ChapterIR,
     Contract,
     DaemonProfile,
@@ -199,17 +201,32 @@ class _TracedPort:
 
 
 class _VolumeHistory:
-    def __init__(self, store: VNextStore):
+    def __init__(self, store: VNextStore, base_chapter: int):
         self.store = store
+        self.base_chapter = base_chapter
         self.events: list[WorldEvent] = []
 
     def query_events_by_entities(
-        self, book_id, entity_ids, regions, before_chapter, limit
+        self,
+        book_id,
+        entity_ids,
+        regions,
+        before_chapter,
+        limit,
+        *,
+        scope="committed_frontier",
     ):
         entities, regions = set(entity_ids), set(regions)
         previous = self.store.query_events_by_entities(
-            book_id, entities, regions, before_chapter, limit
+            book_id,
+            entities,
+            regions,
+            min(before_chapter, self.base_chapter + 1),
+            limit,
+            scope=scope,
         )
+        if scope != "working_prefix":
+            return previous
         scoped = [
             event
             for event in self.events
@@ -241,7 +258,9 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
         event.origin != "ON_SCREEN"
         or (
             admitted_signatures
-            and _offscreen_signature(event.model_copy(update={"origin": "OFF_SCREEN_DAEMON"}))
+            and _offscreen_signature(
+                event.model_copy(update={"origin": "OFF_SCREEN_DAEMON"})
+            )
             in admitted_signatures
         )
         for event in chapter.ordered_events()
@@ -307,6 +326,7 @@ class VolumeCompiler:
         lab_advisory: LabAdvisoryContext | None = None,
     ) -> None:
         self.vnext_store, self.v2_store, self.llm_port = vnext_store, v2_store, llm_port
+        self._context: VolumeContext | None = None
         self.blueprint = blueprint.model_copy(deep=True)
         self.workspace_dir = Path(workspace_dir)
         if (
@@ -334,6 +354,105 @@ class VolumeCompiler:
         self.blueprint_sha256 = canonical_sha256(self.blueprint.model_dump(mode="json"))
         self._renderer = VolumeRenderer(
             vnext_store, v2_store, llm_port, self.blueprint, self.workspace_dir
+        )
+
+    def _for_volume(self, volume_no: int):
+        context = build_volume_context(
+            self.blueprint.book_id,
+            volume_no,
+            self.vnext_store,
+            self.v2_store,
+            self.blueprint,
+        )
+        bound = copy(self)
+        bound._context = context
+        bound.blueprint = context.effective_blueprint
+        bound.blueprint_sha256 = context.effective_blueprint_digest
+        bound._renderer = VolumeRenderer(
+            self.vnext_store,
+            self.v2_store,
+            self.llm_port,
+            bound.blueprint,
+            self.workspace_dir,
+        )
+        return bound
+
+    def _checkpoint(self, volume_no, phase, unit_id, base, inputs, stages):
+        stage_contracts = {}
+        for prompt_name, stage_name in stages:
+            stage_contracts[stage_name] = {
+                "route": stage_route(self.llm_port, stage_name),
+                "files": [
+                    (self.prompts_dir / f"{prompt_name}_{role}.md").read_text(
+                        encoding="utf-8"
+                    )
+                    for role in ("system", "user")
+                ],
+            }
+        if phase == "pass1":
+            stage_contracts["events"] = (
+                self.prompts_dir / "world_event_contract.md"
+            ).read_text(encoding="utf-8")
+        parent = (
+            self._context.parent_volume_commit_digest
+            if self._context
+            else canonical_sha256(base.model_dump(mode="json"))
+        )
+        digest = canonical_sha256(
+            {
+                "inputs": inputs,
+                "contracts": stage_contracts,
+                "version": "v3.3.1",
+                "base_commit_digest": parent,
+                "effective_blueprint_digest": self.blueprint_sha256,
+            }
+        )
+        return RunCheckpoint(
+            run_key=f"{base.book_id}:{volume_no}:{phase}:{unit_id}",
+            book_id=base.book_id,
+            volume_no=volume_no,
+            phase=phase,
+            unit_id=unit_id,
+            input_digest=digest,
+            base_commit_digest=parent,
+            effective_blueprint_digest=self.blueprint_sha256,
+            stage_version="v3.3.1",
+        )
+
+    def _cached(self, expected, resume):
+        if not resume:
+            return None
+        found = self.vnext_store.get_checkpoint(
+            expected.book_id, expected.volume_no, expected.phase, expected.unit_id
+        )
+        if (
+            found is None
+            or found.status != "COMPLETED"
+            or any(
+                getattr(expected, key) != getattr(found, key)
+                for key in (
+                    "input_digest",
+                    "base_commit_digest",
+                    "effective_blueprint_digest",
+                    "stage_version",
+                )
+            )
+        ):
+            return None
+        data = found.bounded_payload_json
+        if canonical_sha256(data) != found.output_digest:
+            raise ValueError("checkpoint payload digest mismatch")
+        return data
+
+    def _save_result(self, receipt, payload):
+        self.vnext_store.save_checkpoint(
+            receipt.model_copy(
+                update={
+                    "status": "COMPLETED",
+                    "bounded_payload_json": payload,
+                    "output_digest": canonical_sha256(payload),
+                }
+            )
         )
 
     def _port(self, chapter_no: int, volume_no: int, **evidence) -> _TracedPort:
@@ -483,7 +602,9 @@ class VolumeCompiler:
                     if prop.holder_id is not None
                     else {"from_location": prop.location}
                 ),
-                effective_location=holder.location if holder is not None else prop.location,
+                effective_location=holder.location
+                if holder is not None
+                else prop.location,
                 effective_region=holder.region if holder is not None else prop.region,
             )
         return view
@@ -497,6 +618,7 @@ class VolumeCompiler:
         max_chapter_retries: int = 2,
         *,
         lab_advisory: LabAdvisoryContext | None = None,
+        resume: bool = False,
     ) -> tuple[VolumeAST, WorldState, DirectorState]:
         self._check_base(base_state, roadmap.chapter_start)
         if roadmap.volume_no != volume_no or max_chapter_retries < 0:
@@ -508,7 +630,8 @@ class VolumeCompiler:
         )
         if (director.book_id, director.volume_no) != (base_state.book_id, volume_no):
             raise ValueError("director state does not match the compilation")
-        if self.vnext_store.get_volume_ast(base_state.book_id, volume_no) is not None:
+        promoted = self.vnext_store.get_volume_ast(base_state.book_id, volume_no, 1)
+        if promoted is not None and not resume:
             raise RevisionConflictError("this volume already has a compilation")
         pending_audit = InMemoryVNextStore()
         ast = VolumeAST(
@@ -520,6 +643,13 @@ class VolumeCompiler:
                 "roadmap": roadmap.model_dump(mode="json"),
                 "base_world": base_state.model_dump(mode="json"),
                 "blueprint_sha256": self.blueprint_sha256,
+                "effective_blueprint_digest": self.blueprint_sha256,
+                "parent_volume_commit_digest": self._context.parent_volume_commit_digest
+                if self._context
+                else canonical_sha256(base_state.model_dump(mode="json")),
+                "entity_index_watermark": self._context.entity_index_watermark
+                if self._context
+                else 0,
             },
         )
         advisory = lab_advisory or self.lab_advisory
@@ -527,7 +657,7 @@ class VolumeCompiler:
         if advisory is not None:
             ast.roadmap["lab_advisory"] = advisory.audit_summary()
         pending_audit.save_volume_compilation(ast)
-        history = _VolumeHistory(self.vnext_store)
+        history = _VolumeHistory(self.vnext_store, base_state.as_of_chapter)
         wakeup = GraphWakeupEngine(history, dormant_threshold=self.dormant_threshold)
         world = base_state
         turns: list[DaemonTurnRecord] = []
@@ -542,17 +672,70 @@ class VolumeCompiler:
                 volume_no,
                 input_world_sha256=canonical_sha256(world.model_dump(mode="json")),
             )
-            chapter, next_world = self._compile_chapter(
-                ast,
-                base_state,
-                world,
-                beat,
-                upcoming,
-                wakeup,
-                port,
-                max_chapter_retries,
-                lab_advisory=guidance,
+            chapter_inputs, due_events = self._chapter_inputs(
+                ast, world, beat, upcoming, wakeup
             )
+            receipt = self._checkpoint(
+                volume_no,
+                "pass1",
+                str(beat.chapter_no),
+                base_state,
+                {
+                    "context": chapter_inputs,
+                    "entry": canonical_sha256(world.model_dump(mode="json")),
+                    "director": director.model_dump(mode="json"),
+                    "daemon_profiles": [
+                        p.model_dump(mode="json") for p in self.daemons
+                    ],
+                    "horizon": roadmap.chapter_end,
+                    "past_events": [
+                        canonical_sha256(ch.model_dump(mode="json"))
+                        for ch in ast.chapters
+                    ],
+                    "advisory": guidance,
+                    "retries": max_chapter_retries,
+                },
+                [
+                    ("pass1_chapter_ir", "vnext_pass1_chapter_ir"),
+                    ("daemon_move", "vnext_daemon"),
+                ],
+            )
+            cached = self._cached(receipt, resume)
+            if cached is not None:
+                chapter = ChapterIR.model_validate(cached["chapter"])
+                if (
+                    chapter.chapter_no != beat.chapter_no
+                    or chapter.lifecycle != "DRAFT_IR"
+                ):
+                    raise ValueError("checkpoint chapter identity mismatch")
+                trial = VolumeAST.model_validate(
+                    {**ast.model_dump(), "chapters": [*ast.chapters, chapter]}
+                )
+                proof = self.replayer.replay_volume(base_state, trial, self.blueprint)
+                if (
+                    not proof.is_clean
+                    or proof.chapter_snapshots_meta[chapter.chapter_no].world_sha256
+                    != cached["exit_world_sha256"]
+                ):
+                    raise ValueError("checkpoint prefix replay proof mismatch")
+                next_world = proof.final_state
+            else:
+                if promoted is not None:
+                    raise RevisionConflictError(
+                        "promoted Pass 1 input differs from the verified checkpoint"
+                    )
+                self.vnext_store.save_checkpoint(receipt)
+                chapter, next_world = self._compile_chapter(
+                    ast,
+                    base_state,
+                    world,
+                    beat,
+                    chapter_inputs,
+                    due_events,
+                    port,
+                    max_chapter_retries,
+                    lab_advisory=guidance,
+                )
             ast.chapters.append(chapter)
             world = next_world
             history.events.extend(chapter.ordered_events())
@@ -563,7 +746,55 @@ class VolumeCompiler:
                 if proposal.execute_at_chapter is not None
                 and proposal.execute_at_chapter > beat.chapter_no
             ]
-            if self.daemons and beat.chapter_no < roadmap.chapter_end:
+            turn_start = len(turns)
+            if cached is not None:
+                restored = [
+                    DaemonTurnRecord.model_validate(row) for row in cached["turns"]
+                ]
+                expected_triggers = (
+                    dict(
+                        (p.daemon_id, why)
+                        for p, why in select_triggered_daemons(
+                            beat.chapter_no,
+                            chapter,
+                            world,
+                            self.daemons,
+                            director.last_triggered_chapter,
+                        )
+                    )
+                    if beat.chapter_no < roadmap.chapter_end
+                    else {}
+                )
+                if {record.proposal.daemon_id for record in restored} != set(
+                    expected_triggers
+                ):
+                    raise ValueError(
+                        "checkpoint daemon trigger set differs from the replayed world"
+                    )
+                for record in restored:
+                    proposal = record.proposal
+                    if (
+                        proposal.trigger_reason != expected_triggers[proposal.daemon_id]
+                        or proposal.triggered_at_chapter != beat.chapter_no
+                        or proposal.decision != record.decision
+                    ):
+                        raise ValueError(
+                            "checkpoint daemon turn does not bind to this chapter"
+                        )
+                    director.last_triggered_chapter[proposal.daemon_id] = (
+                        beat.chapter_no
+                    )
+                    if record.decision.accepted:
+                        director.pending_daemon_moves.append(proposal)
+                if (
+                    canonical_sha256(director.model_dump(mode="json"))
+                    != cached["director_sha256"]
+                ):
+                    raise ValueError(
+                        "checkpoint director state disagrees with its accepted turns"
+                    )
+                turns.extend(restored)
+            elif self.daemons and beat.chapter_no < roadmap.chapter_end:
                 # WHY: The daemon needs the real horizon while the replay prefix still ends here.
                 horizon = ast.model_copy(
                     update={
@@ -590,12 +821,34 @@ class VolumeCompiler:
                         self.blueprint,
                     )
                 )
+            if cached is None:
+                self._save_result(
+                    receipt,
+                    {
+                        "chapter": chapter.model_dump(mode="json"),
+                        "turns": [
+                            turn.model_dump(mode="json") for turn in turns[turn_start:]
+                        ],
+                        "exit_world_sha256": canonical_sha256(
+                            world.model_dump(mode="json")
+                        ),
+                        "director_sha256": canonical_sha256(
+                            director.model_dump(mode="json")
+                        ),
+                    },
+                )
         ast.roadmap["director_state"] = director.model_dump(mode="json")
         report = self.replayer.replay_volume(base_state, ast, self.blueprint)
         if not report.is_clean:
             raise ChapterCompilationError(
                 "final Pass 1 replay differs from the validated prefix"
             )
+        if promoted is not None:
+            if promoted != ast:
+                raise RevisionConflictError(
+                    "promoted Pass 1 differs from its verified prefix"
+                )
+            return ast, report.final_state, director
         placeholder = ast.model_copy(update={"chapters": []})
         with self.vnext_store.compilation_transaction(placeholder):
             if self.vnext_store.get_volume_ast(ast.book_id, volume_no) is not None:
@@ -607,19 +860,7 @@ class VolumeCompiler:
                 )
         return ast, report.final_state, director
 
-    def _compile_chapter(
-        self,
-        ast,
-        base_state,
-        world,
-        beat: ChapterBeatSpec,
-        upcoming,
-        wakeup,
-        port,
-        max_retries,
-        *,
-        lab_advisory: str = "",
-    ):
+    def _chapter_inputs(self, ast, world, beat, upcoming, wakeup):
         number = beat.chapter_no
         anchors = set(beat.target_entities)
         regions = set(beat.active_regions) | {
@@ -630,6 +871,7 @@ class VolumeCompiler:
             number,
             world,
             active_regions=regions,
+            scope="working_prefix",
             active_actor_ids=anchors & world.actors.keys(),
             active_prop_ids=anchors & world.props.keys(),
             active_faction_ids=anchors & world.factions.keys(),
@@ -650,14 +892,19 @@ class VolumeCompiler:
                     f"第 {number} 章的已排期离屏事件未通过重放："
                     f"{[issue.model_dump(mode='json') for issue in issues]}"
                 )
-        existing_event_ids = {
-            event.event_id for prior in ast.chapters for event in prior.ordered_events()
-        }
         context = {
             "beat": beat.model_dump(mode="json"),
+            "effective_blueprint_digest": self.blueprint_sha256,
+            "volume_arcs": [
+                arc.model_dump(mode="json")
+                for arc in self.blueprint.arcs
+                if arc.volume_no == ast.volume_no
+            ],
             "existing_clue_ids": sorted(
                 set(entry_world.latent_clues).union(
-                    clue_id for prior in ast.chapters for clue_id in prior.setup_ids_planted
+                    clue_id
+                    for prior in ast.chapters
+                    for clue_id in prior.setup_ids_planted
                 )
             ),
             "world": self._chapter_entry_summary(entry_world, number),
@@ -683,6 +930,25 @@ class VolumeCompiler:
             "allowed_fact_ids": sorted(world.facts),
             "existing_prop_ids": sorted(world.props),
             "feedback": [],
+        }
+        return context, due_events
+
+    def _compile_chapter(
+        self,
+        ast,
+        base_state,
+        world,
+        beat,
+        context,
+        due_events,
+        port,
+        max_retries,
+        *,
+        lab_advisory="",
+    ):
+        number = beat.chapter_no
+        existing_event_ids = {
+            event.event_id for prior in ast.chapters for event in prior.ordered_events()
         }
         for _ in range(max_retries + 1):
             system, user = render_prompt(
@@ -766,49 +1032,28 @@ class VolumeCompiler:
         )
 
     def base_state_for(self, ast: VolumeAST) -> WorldState:
-        if ast.book_id != self.blueprint.book_id:
-            raise ValueError("compiled volume belongs to a different book")
+        bound = self if self._context is not None else self._for_volume(ast.volume_no)
+        context = bound._context
+        if ast.book_id != context.book_id or ast.volume_no != context.volume_no:
+            raise ValueError("compiled volume belongs to a different book or volume")
         if (
-            ast.roadmap.get("blueprint_sha256", self.blueprint_sha256)
-            != self.blueprint_sha256
+            ast.roadmap.get("blueprint_sha256", bound.blueprint_sha256)
+            != bound.blueprint_sha256
         ):
             raise ValueError("compiled volume uses a different frozen blueprint")
-        snapshot = ast.roadmap.get("base_world")
-        state = (
-            WorldState.model_validate(snapshot)
-            if snapshot is not None
-            else self._base_before(ast.volume_no, ast.chapter_start)
-        )
-        self._check_base(state, ast.chapter_start)
-        return state
-
-    def _base_before(self, volume_no: int, chapter_start: int) -> WorldState:
-        if chapter_start == 1:
-            return bootstrap_world_from_blueprint(self.blueprint)
-        previous = self.vnext_store.get_volume_ast(
-            self.blueprint.book_id, volume_no - 1
-        )
         if (
-            previous is None
-            or previous.chapter_end + 1 != chapter_start
-            or any(
-                chapter.lifecycle not in {"RENDERED_PROSE", "PUBLISHED_FROZEN"}
-                for chapter in previous.chapters
+            ast.roadmap.get(
+                "parent_volume_commit_digest", context.parent_volume_commit_digest
             )
+            != context.parent_volume_commit_digest
         ):
-            raise ValueError(
-                "render the preceding volume before compiling this chapter range"
-            )
-        report = self.vnext_store.get_volume_replay_report(
-            previous.book_id, previous.volume_no, previous.ast_revision
-        )
+            raise ValueError("volume parent commit changed")
         if (
-            report is None
-            or not report.is_clean
-            or report.ast_sha256 != previous.replay_input_sha256()
-        ):
-            raise ValueError("preceding volume lacks verified replay evidence")
-        return report.final_state
+            base := ast.roadmap.get("base_world")
+        ) is not None and WorldState.model_validate(base) != context.base_world:
+            raise ValueError("compiled base world differs from its verified parent")
+        self._check_base(context.base_world, ast.chapter_start)
+        return context.base_world
 
     def compile_volume(
         self,
@@ -820,7 +1065,19 @@ class VolumeCompiler:
         review_dir: Path | None = None,
         *,
         lab_advisory: LabAdvisoryContext | None = None,
+        resume: bool = False,
     ) -> VolumeCompileSummary:
+        if self._context is None:
+            return self._for_volume(volume_no).compile_volume(
+                volume_no,
+                chapter_start,
+                chapter_end,
+                branches,
+                run_pass2,
+                review_dir,
+                lab_advisory=lab_advisory,
+                resume=resume,
+            )
         volume = next(
             (item for item in self.blueprint.volumes if item.volume_no == volume_no),
             None,
@@ -831,16 +1088,84 @@ class VolumeCompiler:
         end = volume.chapter_end if chapter_end is None else chapter_end
         if not volume.chapter_start <= start <= end <= volume.chapter_end:
             raise ValueError("chapter range lies outside the frozen volume")
-        base = self._base_before(volume_no, start)
+        base = self._context.base_world
+        self._check_base(base, start)
         advisory = lab_advisory or self.lab_advisory
         if advisory is not None:
             advisory = LabAdvisoryContext.model_validate(advisory.model_dump())
-        roadmap = self.run_pass0_lookahead(
-            volume_no, start, end, base, branches, lab_advisory=advisory
+        head = self.vnext_store.get_volume_ast(base.book_id, volume_no)
+        if head and not resume:
+            raise RevisionConflictError("this volume already has a compilation")
+        receipt = self._checkpoint(
+            volume_no,
+            "pass0",
+            "roadmap",
+            base,
+            {
+                "range": [start, end],
+                "branches": branches,
+                "entry": base.model_dump(mode="json"),
+                "lab": render_pass0_advisory(advisory) if advisory else "",
+            },
+            [
+                ("pass0_branch", "vnext_pass0_branch"),
+                ("pass0_select", "vnext_pass0_select"),
+            ],
         )
+        cached = self._cached(receipt, resume)
+        if cached is not None:
+            roadmap = VolumeRoadmap.model_validate(cached["roadmap"])
+        else:
+            if head:
+                raise RevisionConflictError(
+                    "promoted Pass 0 input differs from its checkpoint"
+                )
+            self.vnext_store.save_checkpoint(receipt)
+            roadmap = self.run_pass0_lookahead(
+                volume_no, start, end, base, branches, lab_advisory=advisory
+            )
+            self._save_result(receipt, {"roadmap": roadmap.model_dump(mode="json")})
         ast, _, director = self.run_pass1_forward_ir(
-            volume_no, roadmap, base, lab_advisory=advisory
+            volume_no,
+            roadmap,
+            base,
+            self._context.director_state,
+            lab_advisory=advisory,
+            resume=resume,
         )
+        if head is not None and head.ast_revision > ast.ast_revision:
+            report = self.vnext_store.get_volume_replay_report(
+                head.book_id, volume_no, head.ast_revision
+            )
+            fresh = self.replayer.replay_volume(base, head, self.blueprint)
+            if (
+                not report
+                or not fresh.is_clean
+                or report.model_dump(exclude={"elapsed_ms"})
+                != fresh.model_dump(exclude={"elapsed_ms"})
+            ):
+                raise RevisionConflictError(
+                    "resumed head lacks a matching replay report"
+                )
+            ast = head
+            if head.status in {"AWAITING_DIRECTOR", "PARTIALLY_LOCKED", "LOCKED"}:
+                review = export_director_review(
+                    head,
+                    review_dir or self.workspace_dir / head.book_id / "director_review",
+                    report,
+                    VolumeDiagnosticScanner.scan(head, base),
+                    store=self.vnext_store,
+                )
+                return VolumeCompileSummary(
+                    volume_ast=head,
+                    world_state=report.final_state,
+                    director_state=DirectorState.model_validate(
+                        head.roadmap["director_state"]
+                    ),
+                    roadmap=roadmap,
+                    replay_report=report,
+                    review_path=review,
+                )
         pass2 = None
         if run_pass2:
             port = self._port(
@@ -893,7 +1218,29 @@ class VolumeCompiler:
         chapter_nos: list[int] | None = None,
         style_anchor_path: Path | None = None,
         archive_training_pairs: bool = True,
+        *,
+        resume: bool = True,
+        rebuild_exports: bool = False,
     ):
+        if rebuild_exports:
+            ast = self.vnext_store.get_volume_ast(
+                self.blueprint.book_id, volume_no, ast_revision
+            )
+            if ast is None:
+                raise ValueError(f"volume {volume_no} was not compiled")
+            return self._renderer.rebuild_exports(
+                ast, chapter_nos, archive_training_pairs
+            )
+        if self._context is None:
+            return self._for_volume(volume_no).run_pass4_render(
+                volume_no,
+                ast_revision,
+                chapter_nos,
+                style_anchor_path,
+                archive_training_pairs,
+                resume=resume,
+                rebuild_exports=rebuild_exports,
+            )
         ast = self.vnext_store.get_volume_ast(
             self.blueprint.book_id, volume_no, ast_revision
         )
@@ -914,7 +1261,16 @@ class VolumeCompiler:
             chapter_nos,
             style_anchor_path,
             archive_training_pairs,
+            resume=resume,
+            rebuild_exports=rebuild_exports,
         )
 
     def export_volume_manuscript(self, volume_no: int, output_dir: Path) -> Path:
-        return self._renderer.export(volume_no, output_dir)
+        from .training_archive import export_training_pairs_jsonl
+
+        manuscript = self._renderer.export(volume_no, output_dir)
+        directory = self.workspace_dir / self.blueprint.book_id
+        shards = directory / "training_shards"
+        if shards.is_dir():
+            export_training_pairs_jsonl(shards, directory / "training_pairs.jsonl")
+        return manuscript

@@ -11,6 +11,8 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from .checkpoints import Phase, RunCheckpoint
+from .volume_context import terminal_volume_digest, has_frozen_evidence
 from .models import (
     BackPatchDirective,
     ChapterIR,
@@ -43,6 +45,21 @@ def _stored_status(ast: VolumeAST) -> tuple[str, dict]:
 class VNextStore(Protocol):
     def compilation_transaction(self, expected: VolumeAST) -> ContextManager[None]: ...
 
+    def save_checkpoint(self, checkpoint: RunCheckpoint) -> None: ...
+    def get_checkpoint(
+        self, book_id: str, volume_no: int, phase: Phase, unit_id: str
+    ) -> RunCheckpoint | None: ...
+    def list_checkpoints(
+        self, book_id: str, volume_no: int, phase: Phase | None = None
+    ) -> list[RunCheckpoint]: ...
+    def invalidate_checkpoints(
+        self,
+        book_id: str,
+        volume_no: int,
+        phase: Phase,
+        unit_ids: Iterable[str] | None = None,
+    ) -> None: ...
+
     def save_volume_compilation(
         self, ast: VolumeAST, replay_report: ReplayReport | None = None
     ) -> str: ...
@@ -63,6 +80,9 @@ class VNextStore(Protocol):
         regions: Iterable[str],
         before_chapter: int,
         limit: int | None,
+        *,
+        scope: str = "committed_frontier",
+        selected_revision: tuple[int, int] | None = None,
     ) -> list[WorldEvent]: ...
     def save_back_patch(
         self, book_id: str, volume_no: int, ast_revision: int, patch: BackPatchDirective
@@ -154,6 +174,40 @@ def _replace_chapter(ast: VolumeAST, chapter: ChapterIR) -> VolumeAST:
     raise KeyError(f"unknown chapter {chapter.chapter_no}")
 
 
+def _check_event_scope(scope: str, revision: tuple[int, int] | None) -> None:
+    if scope not in {"committed_frontier", "working_prefix", "selected_revision"}:
+        raise ValueError("unknown event history scope")
+    if (scope == "selected_revision") != (revision is not None):
+        raise ValueError(
+            "an explicit revision is required only for revision inspection"
+        )
+
+
+def _check_checkpoint_write(
+    previous: RunCheckpoint | None, incoming: RunCheckpoint
+) -> None:
+    if previous is None or previous == incoming:
+        return
+    if previous.phase == "pass4_commit" and previous.status == "COMPLETED":
+        raise RevisionConflictError("immutable chapter completion receipt differs")
+    if incoming.status == "IN_PROGRESS":
+        return
+    fields = (
+        "run_key",
+        "input_digest",
+        "stage_version",
+        "effective_blueprint_digest",
+        "base_commit_digest",
+    )
+    same_input = all(getattr(previous, key) == getattr(incoming, key) for key in fields)
+    if previous.status == "STALE":
+        if same_input:
+            raise RevisionConflictError("checkpoint was invalidated before completion")
+        return
+    if not same_input or previous.status == "COMPLETED":
+        raise RevisionConflictError("checkpoint changed before completion")
+
+
 def _check_limit(limit: int | None) -> None:
     if limit is not None and limit < 0:
         raise ValueError("limit must be nonnegative")
@@ -162,6 +216,7 @@ def _check_limit(limit: int | None) -> None:
 class InMemoryVNextStore:
     def __init__(self) -> None:
         self._lock = RLock()
+        self._checkpoints: dict[tuple[str, int, Phase, str], RunCheckpoint] = {}
         self._asts: dict[tuple[str, int, int], VolumeAST] = {}
         self._reports: dict[tuple[str, int, int], dict | None] = {}
         self._patches: dict[
@@ -178,12 +233,14 @@ class InMemoryVNextStore:
             _require_head(
                 expected, self.get_volume_ast(expected.book_id, expected.volume_no)
             )
+            checkpoints = self._checkpoints.copy()
             asts, reports = self._asts.copy(), self._reports.copy()
             patches = {key: rows.copy() for key, rows in self._patches.items()}
             turns = {key: rows.copy() for key, rows in self._turns.items()}
             try:
                 yield
             except BaseException:
+                self._checkpoints = checkpoints
                 self._asts, self._reports, self._patches, self._turns = (
                     asts,
                     reports,
@@ -191,6 +248,48 @@ class InMemoryVNextStore:
                     turns,
                 )
                 raise
+
+    def save_checkpoint(self, checkpoint: RunCheckpoint) -> None:
+        cp = RunCheckpoint.model_validate(checkpoint.model_dump())
+        key = (cp.book_id, cp.volume_no, cp.phase, cp.unit_id)
+        with self._lock:
+            _check_checkpoint_write(self._checkpoints.get(key), cp)
+            self._checkpoints[key] = cp
+
+    def get_checkpoint(
+        self, book_id: str, volume_no: int, phase: Phase, unit_id: str
+    ) -> RunCheckpoint | None:
+        with self._lock:
+            cp = self._checkpoints.get((book_id, volume_no, phase, unit_id))
+            return cp.model_copy(deep=True) if cp else None
+
+    def list_checkpoints(
+        self, book_id: str, volume_no: int, phase: Phase | None = None
+    ) -> list[RunCheckpoint]:
+        with self._lock:
+            return [
+                cp.model_copy(deep=True)
+                for key, cp in sorted(self._checkpoints.items())
+                if key[:2] == (book_id, volume_no)
+                and (phase is None or key[2] == phase)
+            ]
+
+    def invalidate_checkpoints(
+        self,
+        book_id: str,
+        volume_no: int,
+        phase: Phase,
+        unit_ids: Iterable[str] | None = None,
+    ) -> None:
+        wanted = set(unit_ids) if unit_ids is not None else None
+        with self._lock:
+            for key, cp in self._checkpoints.items():
+                if key[:3] == (book_id, volume_no, phase) and (
+                    wanted is None or cp.unit_id in wanted
+                ):
+                    if cp.phase == "pass4_commit" and cp.status == "COMPLETED":
+                        continue
+                    self._checkpoints[key] = cp.model_copy(update={"status": "STALE"})
 
     def _frozen(self, book_id: str, volume_no: int) -> Iterable[ChapterIR]:
         return (
@@ -257,7 +356,11 @@ class InMemoryVNextStore:
         regions: Iterable[str],
         before_chapter: int,
         limit: int | None,
+        *,
+        scope: str = "committed_frontier",
+        selected_revision: tuple[int, int] | None = None,
     ) -> list[WorldEvent]:
+        _check_event_scope(scope, selected_revision)
         _check_limit(limit)
         refs, locations = set(entity_ids), set(regions)
         if not (refs or locations) or limit == 0:
@@ -269,6 +372,64 @@ class InMemoryVNextStore:
                     volume not in latest or latest[volume].ast_revision < revision
                 ):
                     latest[volume] = ast
+            if selected_revision is not None:
+                ast = self._asts.get((book_id, *selected_revision))
+                selected = [(ast, chapter) for chapter in ast.chapters] if ast else []
+            else:
+                selected = []
+                terminal = None
+                for expected_no, ast in enumerate(
+                    sorted(latest.values(), key=lambda item: item.volume_no), 1
+                ):
+                    parent = ast.roadmap.get("parent_volume_commit_digest")
+                    if (
+                        ast.volume_no != expected_no
+                        or ast.base_world_chapter != len(selected)
+                        or (
+                            expected_no > 1
+                            and parent is not None
+                            and parent != terminal
+                        )
+                    ):
+                        break
+                    end = str(ast.chapter_end)
+                    report = (
+                        self._reports[(book_id, ast.volume_no, ast.ast_revision)] or {}
+                    )
+                    meta = report.get("chapter_snapshots_meta", {}).get(end, {})
+                    terminal = terminal_volume_digest(
+                        ast.roadmap.get("commit_manifest", {}).get(end),
+                        meta.get("world_sha256"),
+                        ast.roadmap.get("rendered_chapters", {}).get(end),
+                    )
+                    for chapter in ast.chapters:
+                        if (
+                            chapter.lifecycle == "PUBLISHED_FROZEN"
+                            and not has_frozen_evidence(
+                                ast.roadmap,
+                                chapter.chapter_no,
+                                self._checkpoints.get(
+                                    (
+                                        book_id,
+                                        ast.volume_no,
+                                        "pass4_commit",
+                                        str(chapter.chapter_no),
+                                    )
+                                ),
+                            )
+                        ):
+                            break
+                        if chapter.chapter_no != len(
+                            selected
+                        ) + 1 or chapter.lifecycle not in {
+                            "RENDERED_PROSE",
+                            "PUBLISHED_FROZEN",
+                        }:
+                            break
+                        selected.append((ast, chapter))
+                    else:
+                        continue
+                    break
             found = [
                 (
                     event.chapter_no,
@@ -277,8 +438,7 @@ class InMemoryVNextStore:
                     event.event_id,
                     event,
                 )
-                for ast in latest.values()
-                for chapter in ast.chapters
+                for ast, chapter in selected
                 if chapter.chapter_no < before_chapter
                 for event in chapter.ordered_events()
                 if event.region in locations or refs.intersection(event.entity_refs)
@@ -412,6 +572,86 @@ class PostgresVNextStore:
                 yield
             finally:
                 self._active_write.reset(token)
+
+    def save_checkpoint(self, checkpoint: RunCheckpoint) -> None:
+        cp = RunCheckpoint.model_validate(checkpoint.model_dump())
+        key = (cp.book_id, cp.volume_no, cp.phase, cp.unit_id)
+        with self._write_volume(cp.book_id, cp.volume_no) as cursor:
+            previous = self._checkpoint(cursor, *key)
+            _check_checkpoint_write(previous, cp)
+            if previous == cp:
+                return
+            cursor.execute(
+                """
+                INSERT INTO novel_forge_vnext.run_checkpoints
+                (book_id, volume_no, phase, unit_id, run_key, input_digest, base_commit_digest,
+                 effective_blueprint_digest, stage_version, payload_refs_json, bounded_payload_json,
+                 output_digest, status)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (book_id, volume_no, phase, unit_id) DO UPDATE SET
+                    run_key = EXCLUDED.run_key, input_digest = EXCLUDED.input_digest,
+                    base_commit_digest = EXCLUDED.base_commit_digest,
+                    effective_blueprint_digest = EXCLUDED.effective_blueprint_digest,
+                    stage_version = EXCLUDED.stage_version, payload_refs_json = EXCLUDED.payload_refs_json,
+                    bounded_payload_json = EXCLUDED.bounded_payload_json, output_digest = EXCLUDED.output_digest,
+                    status = EXCLUDED.status, updated_at = clock_timestamp()
+                """,
+                (
+                    *key,
+                    cp.run_key,
+                    cp.input_digest,
+                    cp.base_commit_digest,
+                    cp.effective_blueprint_digest,
+                    cp.stage_version,
+                    Jsonb(cp.payload_refs_json),
+                    Jsonb(cp.bounded_payload_json),
+                    cp.output_digest,
+                    cp.status,
+                ),
+            )
+
+    @staticmethod
+    def _checkpoint(cursor, book_id, volume_no, phase, unit_id) -> RunCheckpoint | None:
+        row = cursor.execute(
+            """SELECT to_jsonb(c) - 'updated_at' AS receipt FROM novel_forge_vnext.run_checkpoints c
+               WHERE book_id=%s AND volume_no=%s AND phase=%s AND unit_id=%s""",
+            (book_id, volume_no, phase, unit_id),
+        ).fetchone()
+        return RunCheckpoint.model_validate(row["receipt"]) if row else None
+
+    def get_checkpoint(
+        self, book_id: str, volume_no: int, phase: Phase, unit_id: str
+    ) -> RunCheckpoint | None:
+        with self._cursor() as cursor:
+            return self._checkpoint(cursor, book_id, volume_no, phase, unit_id)
+
+    def list_checkpoints(
+        self, book_id: str, volume_no: int, phase: Phase | None = None
+    ) -> list[RunCheckpoint]:
+        with self._cursor() as cursor:
+            rows = cursor.execute(
+                """SELECT to_jsonb(c) - 'updated_at' AS receipt FROM novel_forge_vnext.run_checkpoints c
+                   WHERE book_id=%s AND volume_no=%s AND (%s::text IS NULL OR phase=%s)
+                   ORDER BY phase COLLATE "C", unit_id COLLATE "C" """,
+                (book_id, volume_no, phase, phase),
+            ).fetchall()
+        return [RunCheckpoint.model_validate(row["receipt"]) for row in rows]
+
+    def invalidate_checkpoints(
+        self,
+        book_id: str,
+        volume_no: int,
+        phase: Phase,
+        unit_ids: Iterable[str] | None = None,
+    ) -> None:
+        wanted = list(unit_ids) if unit_ids is not None else None
+        with self._write_volume(book_id, volume_no) as cursor:
+            cursor.execute(
+                """UPDATE novel_forge_vnext.run_checkpoints SET status='STALE', updated_at=clock_timestamp()
+                   WHERE book_id=%s AND volume_no=%s AND phase=%s AND (%s::text[] IS NULL OR unit_id=ANY(%s::text[]))
+                   AND status <> 'STALE' AND NOT (phase='pass4_commit' AND status='COMPLETED')""",
+                (book_id, volume_no, phase, wanted, wanted),
+            )
 
     def ensure_schema(self) -> None:
         ddl = self._ddl_path.read_text(encoding="utf-8")
@@ -630,31 +870,112 @@ class PostgresVNextStore:
         regions: Iterable[str],
         before_chapter: int,
         limit: int | None,
+        *,
+        scope: str = "committed_frontier",
+        selected_revision: tuple[int, int] | None = None,
     ) -> list[WorldEvent]:
+        _check_event_scope(scope, selected_revision)
         _check_limit(limit)
         refs, locations = sorted(set(entity_ids)), sorted(set(regions))
         if not (refs or locations) or limit == 0:
             return []
         with self._cursor() as cursor:
-            rows = cursor.execute(
+            if selected_revision is not None:
+                restriction = "e.volume_no = %s AND e.ast_revision = %s"
+                prefix = ""
+                args = []
+                selector_args = list(selected_revision)
+            else:
+                # Pin both the selected revisions and their cross-volume parent commitments.
+                heads = cursor.execute(
+                    """
+                    WITH latest AS (
+                        SELECT DISTINCT ON (volume_no) * FROM novel_forge_vnext.volume_compilations
+                        WHERE book_id=%s ORDER BY volume_no,ast_revision DESC
+                    )
+                    SELECT v.volume_no,v.ast_revision,v.base_world_chapter,
+                        v.roadmap_json->>'parent_volume_commit_digest' AS parent,
+                        v.roadmap_json->'commit_manifest'->(c.last_chapter::text) AS manifest,
+                        v.replay_report_json->'chapter_snapshots_meta'->(c.last_chapter::text)->>'world_sha256' AS world_hash,
+                        v.roadmap_json->'rendered_chapters'->>(c.last_chapter::text) AS text_hash,
+                        c.last_chapter
+                    FROM latest v CROSS JOIN LATERAL (
+                        SELECT max(chapter_no) AS last_chapter FROM novel_forge_vnext.volume_ir_chapters ch
+                        WHERE (ch.book_id,ch.volume_no,ch.ast_revision)=(v.book_id,v.volume_no,v.ast_revision)
+                    ) c ORDER BY v.volume_no
+                """,
+                    (book_id,),
+                ).fetchall()
+                selected_volumes, selected_revisions = [], []
+                terminal, last_chapter = None, 0
+                for expected_no, head in enumerate(heads, 1):
+                    if (
+                        head["volume_no"] != expected_no
+                        or head["base_world_chapter"] != last_chapter
+                        or (
+                            expected_no > 1
+                            and head["parent"] is not None
+                            and head["parent"] != terminal
+                        )
+                    ):
+                        break
+                    selected_volumes.append(expected_no)
+                    selected_revisions.append(head["ast_revision"])
+                    terminal = terminal_volume_digest(
+                        head["manifest"], head["world_hash"], head["text_hash"]
+                    )
+                    last_chapter = head["last_chapter"]
+                prefix = """
+                    WITH heads AS (
+                        SELECT * FROM unnest(%s::int[],%s::int[]) AS h(volume_no,ast_revision)
+                    ), selected AS (
+                        SELECT c.volume_no,c.ast_revision,c.chapter_no,c.lifecycle,
+                               CASE WHEN v.roadmap_json->'commit_manifest'->(c.chapter_no::text) IS NOT NULL
+                                  THEN cp.status='COMPLETED' AND
+                                       cp.input_digest=v.roadmap_json->'commit_manifest'->(c.chapter_no::text)->>'input_digest' AND
+                                       cp.output_digest=v.roadmap_json->'commit_manifest'->(c.chapter_no::text)->>'final_text_hash'
+                                  ELSE v.roadmap_json->'rendered_chapters'->>(c.chapter_no::text) ~ '^[a-f0-9]{64}$'
+                               END AS frozen_evidence,
+                               row_number() OVER (ORDER BY c.volume_no,c.chapter_no) AS expected
+                        FROM novel_forge_vnext.volume_ir_chapters c
+                        JOIN heads USING (volume_no,ast_revision)
+                        JOIN novel_forge_vnext.volume_compilations v USING (book_id,volume_no,ast_revision)
+                        LEFT JOIN novel_forge_vnext.run_checkpoints cp ON cp.book_id=c.book_id AND cp.volume_no=c.volume_no
+                            AND cp.phase='pass4_commit' AND cp.unit_id=c.chapter_no::text
+                        WHERE c.book_id=%s
+                    ), frontier AS (
+                        SELECT *, bool_and(expected=chapter_no AND (lifecycle='RENDERED_PROSE' OR
+                            (lifecycle='PUBLISHED_FROZEN' AND coalesce(frozen_evidence,false))))
+                            OVER (ORDER BY volume_no,chapter_no) AS committed FROM selected
+                    )
                 """
+                restriction = """EXISTS (SELECT 1 FROM frontier f WHERE f.committed AND
+                    (f.volume_no,f.ast_revision,f.chapter_no)=(e.volume_no,e.ast_revision,e.chapter_no))"""
+                args = [selected_volumes, selected_revisions, book_id]
+                selector_args = []
+            rows = cursor.execute(
+                prefix
+                + """
                 SELECT e.event_id, e.chapter_no, e.scene_no, e.seq_in_chapter, e.origin, e.op,
                        e.actor_id, e.region, e.entity_refs, e.payload_json AS payload,
                        e.preconditions, e.observable_tell
                 FROM novel_forge_vnext.world_events AS e
-                JOIN (
-                    SELECT volume_no, max(ast_revision) AS ast_revision
-                    FROM novel_forge_vnext.volume_compilations
-                    WHERE book_id = %s
-                    GROUP BY volume_no
-                ) AS latest USING (volume_no, ast_revision)
-                WHERE e.book_id = %s AND e.chapter_no < %s
+                WHERE e.book_id = %s AND e.chapter_no < %s AND """
+                + restriction
+                + """
                   AND (e.entity_refs && %s::text[] OR e.region = ANY(%s::text[]))
                 ORDER BY e.chapter_no DESC, e.seq_in_chapter DESC, e.volume_no DESC,
-                         e.event_id COLLATE "C" DESC
-                LIMIT %s
+                         e.event_id COLLATE "C" DESC LIMIT %s
                 """,
-                (book_id, book_id, before_chapter, refs, locations, limit),
+                (
+                    *args,
+                    book_id,
+                    before_chapter,
+                    *selector_args,
+                    refs,
+                    locations,
+                    limit,
+                ),
             ).fetchall()
         return [WorldEvent.model_validate(row) for row in rows]
 

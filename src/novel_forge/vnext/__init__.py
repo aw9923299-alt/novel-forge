@@ -7,7 +7,12 @@ from .daemon_runtime import (
     derive_default_daemons,
     select_triggered_daemons,
 )
-from .lowering import chapter_ir_to_v2_plan_and_skeleton, world_state_to_v2_ledger
+from .lowering import (
+    chapter_ir_to_v2_plan_and_skeleton,
+    derive_v2_entity_events,
+    world_state_to_v2_ledger,
+)
+from .volume_context import VolumeContext, build_volume_context
 from .reconciler import LLMChapterReconciler
 from .rendering import ChapterNotLockedError, Pass4RenderReport
 from .volume_compiler import (
@@ -22,6 +27,7 @@ from .blueprint_bridge import (
 from .memory_wakeup import GraphWakeupEngine
 from .director_gate import (
     DirectorGate,
+    ChapterNotPublishedReadyError,
     LockRejectedError,
     LockResult,
     export_director_review,
@@ -84,7 +90,11 @@ from .storage import (
     RevisionConflictError,
     VNextStore,
 )
-from .training_archive import SkeletonProsePair, append_skeleton_prose_pair
+from .training_archive import (
+    SkeletonProsePair,
+    append_skeleton_prose_pair,
+    export_training_pairs_jsonl,
+)
 from .world_engine import (
     FogOfWarProjector,
     ImmutableChapterError,
@@ -108,6 +118,7 @@ __all__ = [
     "ChapterBeatSpec",
     "ChapterCompilationError",
     "ChapterNotLockedError",
+    "ChapterNotPublishedReadyError",
     "DaemonArbitrator",
     "DaemonRuntime",
     "DaemonTurnRecord",
@@ -117,6 +128,10 @@ __all__ = [
     "Pass4RenderReport",
     "VolumeCompiler",
     "VolumeCompileSummary",
+    "VolumeContext",
+    "build_volume_context",
+    "derive_v2_entity_events",
+    "export_training_pairs_jsonl",
     "VolumeRoadmap",
     "chapter_ir_to_v2_plan_and_skeleton",
     "derive_default_daemons",

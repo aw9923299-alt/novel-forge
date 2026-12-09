@@ -224,10 +224,18 @@ def _jsonl(path: Path) -> Iterator[Record]:
                 row = decode_json(line)
                 if not isinstance(row, dict):
                     raise ValueError("chapter must be an object")
-                body = next(
-                    (row[key] for key in ("content", "text", "body") if key in row),
-                    None,
-                )
+                bodies = []
+                for key in ("body_text", "content", "text", "body"):
+                    value = row.get(key)
+                    if value is None:
+                        continue
+                    if not isinstance(value, str):
+                        raise ValueError(f"{key} must contain text")
+                    if value.strip():
+                        bodies.append(value.strip())
+                if not bodies or any(text != bodies[0] for text in bodies[1:]):
+                    raise ValueError("missing or conflicting chapter body fields")
+                body = bodies[0]
                 index = next(
                     (
                         row[key]
@@ -242,15 +250,12 @@ def _jsonl(path: Path) -> Iterator[Record]:
                     raise ValueError("chapter indices must ascend")
                 title = row.get("title") or row.get("chapter_title") or f"第 {index} 章"
                 volume = row.get("volume_title", "")
-                if (
-                    not isinstance(title, str)
-                    or not isinstance(volume, str)
-                    or not isinstance(body, str)
-                    or not body.strip()
-                ):
+                if not isinstance(title, str) or not isinstance(volume, str):
                     raise ValueError("invalid chapter fields")
             except (ValueError, RecursionError) as exc:
-                raise ValueError(f"invalid JSONL chapter at line {line_no}") from exc
+                raise ValueError(
+                    f"invalid JSONL chapter at line {line_no}: {exc}"
+                ) from exc
             previous = index
             yield volume.strip(), index, title.strip(), body.strip()
 

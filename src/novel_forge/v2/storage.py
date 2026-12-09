@@ -1854,34 +1854,43 @@ class PostgresStoryStore(_WorkspaceStoryStore):
         *,
         expected_drafts: Sequence[SceneDraft] | None = None,
         entity_events: Sequence[EntityEventRecord] = (),
+        conn: "Connection | None" = None,
     ) -> None:
         _validate_chapter_commit(previous, ledger, artifact)
         book_id, chapter_no = ledger.book_id, ledger.current_chapter
         if any(event.chapter_no != chapter_no for event in entity_events):
             raise ValueError("Entity events must belong to the committed chapter")
+
+        def write(db):
+            if self._read_ledger(db, book_id, None) != previous:
+                raise SceneDraftConflictError(
+                    "Ledger frontier changed before chapter commit"
+                )
+            if expected_drafts is not None:
+                _check_draft_context(
+                    self._read_scene_drafts(db, book_id, chapter_no),
+                    expected_drafts,
+                    chapter_no,
+                )
+            self._execute(
+                db,
+                """
+                INSERT INTO {schema}.ledger_snapshots (book_id, chapter_no, ledger_json)
+                VALUES (%s, %s, %s)
+                """,
+                (book_id, chapter_no, self._jsonb(ledger.model_dump(mode="json"))),
+            )
+            self._write_artifact(db, book_id, chapter_no, artifact)
+            self._write_entity_events(db, book_id, entity_events)
+
+        if conn is not None:
+            self._lock_shared_transaction(conn, book_id)
+            write(conn)
+            return
         directory = self._book_directory(book_id)
         with self._book_connection(book_id) as db:
             with db.transaction():
-                if self._read_ledger(db, book_id, None) != previous:
-                    raise SceneDraftConflictError(
-                        "Ledger frontier changed before chapter commit"
-                    )
-                if expected_drafts is not None:
-                    _check_draft_context(
-                        self._read_scene_drafts(db, book_id, chapter_no),
-                        expected_drafts,
-                        chapter_no,
-                    )
-                self._execute(
-                    db,
-                    """
-                    INSERT INTO {schema}.ledger_snapshots (book_id, chapter_no, ledger_json)
-                    VALUES (%s, %s, %s)
-                    """,
-                    (book_id, chapter_no, self._jsonb(ledger.model_dump(mode="json"))),
-                )
-                self._write_artifact(db, book_id, chapter_no, artifact)
-                self._write_entity_events(db, book_id, entity_events)
+                write(db)
             self._publish(
                 directory,
                 chapter_no,
@@ -1923,10 +1932,31 @@ class PostgresStoryStore(_WorkspaceStoryStore):
                 ),
             )
 
-    def save_entity_events(self, book_id: str, events: list[EntityEventRecord]) -> None:
-        if events:
-            with self._book_connection(book_id) as db, db.transaction():
-                self._write_entity_events(db, book_id, events)
+    def _lock_shared_transaction(self, db: "Connection", book_id: str) -> None:
+        from psycopg.pq import TransactionStatus
+
+        if db.info.transaction_status != TransactionStatus.INTRANS:
+            raise ValueError("shared write requires an open PostgreSQL transaction")
+        db.execute(
+            "SELECT pg_catalog.pg_advisory_xact_lock(%s, pg_catalog.hashtext(%s))",
+            (_BOOK_LOCK_NAMESPACE, f"{self.schema}:{book_id}"),
+        )
+
+    def save_entity_events(
+        self,
+        book_id: str,
+        events: list[EntityEventRecord],
+        *,
+        conn: "Connection | None" = None,
+    ) -> None:
+        if not events:
+            return
+        if conn is not None:
+            self._lock_shared_transaction(conn, book_id)
+            self._write_entity_events(conn, book_id, events)
+            return
+        with self._book_connection(book_id) as db, db.transaction():
+            self._write_entity_events(db, book_id, events)
 
     def query_entity_history(
         self,

@@ -151,10 +151,10 @@ def test_scene_three_repair_is_scene_fours_new_handoff(
     assert "只记印记边沿的缺口" in third
     assert replacement3 in fourth
     assert [draft.version for draft in story.get_scene_drafts(ast.book_id, 2)] == [
-        1,
-        1,
         2,
         2,
+        4,
+        4,
     ]
 
 
@@ -291,10 +291,10 @@ def test_pass4_repairs_three_reported_scenes_in_order_and_reaudits(
         if i:
             assert replacements[i - 1] in prompt
     assert [draft.version for draft in story.get_scene_drafts(ast.book_id, 2)] == [
-        1,
         2,
-        2,
-        2,
+        4,
+        4,
+        4,
     ]
     assert rendered.volume_ast.chapters[1].lifecycle == "RENDERED_PROSE"
     recheck = [call[1] for call in fake.calls if call[-1] == "continuity_audit"][-1]

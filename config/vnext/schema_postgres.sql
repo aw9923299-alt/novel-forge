@@ -134,3 +134,22 @@ BEGIN
                 PRIMARY KEY (book_id, volume_no, ast_revision, patch_id, attempt_id);
     END IF;
 END $$;
+
+CREATE TABLE IF NOT EXISTS novel_forge_vnext.run_checkpoints (
+    book_id text NOT NULL,
+    volume_no integer NOT NULL CHECK (volume_no > 0),
+    phase text NOT NULL CHECK (phase IN ('pass0', 'pass1', 'pass4_scene', 'pass4_audit', 'pass4_commit')),
+    unit_id text NOT NULL,
+    run_key text NOT NULL,
+    input_digest text NOT NULL CHECK (input_digest ~ '^[0-9a-f]{64}$'),
+    base_commit_digest text NOT NULL CHECK (base_commit_digest ~ '^[0-9a-f]{64}$'),
+    effective_blueprint_digest text NOT NULL CHECK (effective_blueprint_digest ~ '^[0-9a-f]{64}$'),
+    stage_version text NOT NULL,
+    payload_refs_json jsonb NOT NULL DEFAULT '{}',
+    bounded_payload_json jsonb NOT NULL DEFAULT '{}',
+    output_digest text NOT NULL DEFAULT '' CHECK (output_digest = '' OR output_digest ~ '^[0-9a-f]{64}$'),
+    status text NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'STALE', 'FAILED')),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (status <> 'COMPLETED' OR output_digest <> ''),
+    PRIMARY KEY (book_id, volume_no, phase, unit_id)
+);

@@ -277,10 +277,10 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
         in story.get_latest_skeleton(book, 1).scenes[0].physical_blocking
     )
     pairs = [
-        SkeletonProsePair.model_validate_json(line)
-        for line in (workspace / book / "training_pairs.jsonl")
-        .read_bytes()
-        .splitlines()
+        SkeletonProsePair.model_validate_json(path.read_bytes())
+        for path in sorted(
+            (workspace / book / "training_shards" / "vol01").glob("*.json")
+        )
     ]
     assert [(pair.chapter_no, pair.scene_no) for pair in pairs] == [
         (ch, sc) for ch in (1, 2) for sc in (1, 2, 3)
@@ -436,7 +436,9 @@ def test_covert_turn_executes_once_as_unscoped_event_and_reaches_the_writer(
     )
     assert final.clock.elapsed_days == world.clock.elapsed_days + 1
     assert ast.chapters[1].events == []
-    assert len([call for call in fake.calls if call[-1] == "vnext_pass1_chapter_ir"]) == 3
+    assert (
+        len([call for call in fake.calls if call[-1] == "vnext_pass1_chapter_ir"]) == 3
+    )
     assert director.pending_daemon_moves == []
     assert len([call for call in fake.calls if call[-1] == "vnext_daemon"]) == 1
     assert (
@@ -449,3 +451,31 @@ def test_covert_turn_executes_once_as_unscoped_event_and_reaches_the_writer(
         .scenes[0]
         .physical_blocking
     )
+
+
+def test_resume_rebuild_and_training_cli_flags(tmp_path, monkeypatch):
+    from novel_forge.vnext import cli
+
+    parser = cli.make_parser()
+    assert parser.parse_args(
+        ["compile-volume", "book", "--volume", "2", "--resume"]
+    ).resume
+    assert parser.parse_args(
+        ["render", "book", "--volume", "2", "--rebuild-exports"]
+    ).rebuild_exports
+    monkeypatch.delenv("NOVEL_FORGE_DATABASE_URL", raising=False)
+    output = tmp_path / "pairs.jsonl"
+    assert (
+        cli.main(
+            [
+                "--workspace",
+                str(tmp_path),
+                "export-training",
+                "book",
+                "--output",
+                str(output),
+            ]
+        )
+        == 0
+    )
+    assert output.read_bytes() == b""

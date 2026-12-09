@@ -20,7 +20,21 @@ from .director_gate import (
 )
 from .lab_bridge import load_lab_advisory
 from .storage import PostgresVNextStore
+from .training_archive import export_training_pairs_jsonl
 from .volume_compiler import VolumeCompiler
+
+
+class _DeferredStageClient:
+    """Resolve the native provider only when a cache miss needs a completion."""
+
+    def __init__(self, store):
+        self.store = store
+        self.client = None
+
+    def complete(self, system, user, **options):
+        if self.client is None:
+            self.client = _StageProviderClient(self.store)
+        return self.client.complete(system, user, **options)
 
 
 def _positive(value: str) -> int:
@@ -56,6 +70,17 @@ def make_parser() -> argparse.ArgumentParser:
         command.add_argument("book")
         command.add_argument("--volume", type=_positive, required=True)
         parsed[name] = command
+    training = commands.add_parser("export-training", help="按卷、章、场合并训练分片")
+    training.add_argument("book")
+    training.add_argument("--output", type=Path, required=True)
+    parsed["compile-volume"].add_argument(
+        "--resume", action="store_true", help="复用输入摘要匹配的路线和已验证章"
+    )
+    parsed["render"].add_argument(
+        "--rebuild-exports",
+        action="store_true",
+        help="仅用已提交的数据库记录重建成稿、收据与训练分片",
+    )
     parsed["compile-volume"].add_argument("--branches", type=_positive, default=3)
     parsed["compile-volume"].add_argument("--skip-pass2", action="store_true")
     parsed["compile-volume"].add_argument("--review-dir", type=Path)
@@ -82,22 +107,39 @@ def make_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = make_parser().parse_args(argv)
     try:
+        if args.command == "export-training":
+            root = args.workspace.resolve()
+            book_dir = (root / args.book).resolve()
+            if book_dir.parent != root or args.book != book_dir.name:
+                raise ValueError("invalid book directory")
+            count = export_training_pairs_jsonl(
+                book_dir / "training_shards", args.output
+            )
+            print(f"{count} 场 → {args.output}")
+            return 0
         url = os.environ.get("NOVEL_FORGE_DATABASE_URL", "").strip()
         if not url:
             raise ValueError("请为独立书库设置 NOVEL_FORGE_DATABASE_URL。")
-        blueprint, manifest = verify_blueprint_freeze(
-            latest_blueprint_freeze_dir(args.workspace, args.book)
-        )
-        if blueprint.book_id != args.book:
-            raise ValueError("冻结蓝图与书目不匹配。")
         v2 = PostgresStoryStore(url, args.workspace)
         vnext = PostgresVNextStore(url)
         v2.ensure_schema()
         vnext.ensure_schema()
-        v2.save_frozen_blueprint(blueprint, manifest)
+        if args.command == "render" and args.rebuild_exports:
+            frozen = v2.get_latest_frozen_blueprint(args.book)
+            if frozen is None:
+                raise ValueError("数据库中没有此书的冻结蓝图。")
+            blueprint, _ = frozen
+        else:
+            blueprint, manifest = verify_blueprint_freeze(
+                latest_blueprint_freeze_dir(args.workspace, args.book)
+            )
+            if blueprint.book_id != args.book:
+                raise ValueError("冻结蓝图与书目不匹配。")
+            v2.save_frozen_blueprint(blueprint, manifest)
         llm = (
-            _StageProviderClient(v2)
-            if args.command in {"compile-volume", "render"}
+            _DeferredStageClient(v2)
+            if args.command == "compile-volume"
+            or (args.command == "render" and not args.rebuild_exports)
             else None
         )
         compiler = VolumeCompiler(vnext, v2, llm, blueprint, args.workspace)
@@ -115,6 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = compiler.compile_volume(
                 args.volume,
                 branches=args.branches,
+                resume=args.resume,
                 run_pass2=not args.skip_pass2,
                 review_dir=args.review_dir,
                 lab_advisory=advisory,
@@ -126,6 +169,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 chapter_nos=args.chapters,
                 style_anchor_path=args.style_anchor,
                 archive_training_pairs=not args.no_archive_pairs,
+                rebuild_exports=args.rebuild_exports,
             )
             for path in result.output_paths:
                 print(path)
@@ -135,7 +179,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             ast = vnext.get_volume_ast(args.book, args.volume)
             if ast is None:
                 raise ValueError("该卷尚未编译。")
+            compiler = compiler._for_volume(args.volume)
             base = compiler.base_state_for(ast)
+            blueprint = compiler.blueprint
             if args.command == "import-edit":
                 updated, report = import_manual_chapter_edit(
                     ast,
@@ -158,7 +204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"修订 {result.volume_ast.ast_revision}，锁定章 {result.locked_chapters}"
                 )
             elif args.command == "freeze-published":
-                frozen = freeze_published_chapters(ast, vnext, args.chapters)
+                frozen = freeze_published_chapters(
+                    ast, vnext, args.chapters, story_store=v2
+                )
                 print(f"修订 {frozen.ast_revision}")
     except (ValueError, LookupError, OSError, RuntimeError) as error:
         print(str(error), file=sys.stderr)

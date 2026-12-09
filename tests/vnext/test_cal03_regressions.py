@@ -117,9 +117,9 @@ def test_targeted_scene_repair_commits_prior_chapters_and_skips_completed(
     assert len(patches) == (2 if repeat_rejection else 1)
     assert all("删除这一场" in patch[1] and secret not in patch[1] for patch in patches)
     assert [draft.version for draft in story.get_scene_drafts(ast.book_id, 2)] == [
-        1,
-        3 if repeat_rejection else 2,
-        1,
+        2,
+        6 if repeat_rejection else 4,
+        2,
     ]
     assert len([call for call in fake.calls if call[-1] == "continuity_audit"]) == (
         4 if repeat_rejection else 3
@@ -129,10 +129,8 @@ def test_targeted_scene_repair_commits_prior_chapters_and_skips_completed(
         renderer.render(head, base, director, [1], None, True).rendered_chapters == []
     )
     assert len(fake.calls) == before
-    pairs = (tmp_path / ast.book_id / "training_pairs.jsonl").read_text(
-        encoding="utf-8"
-    )
-    assert len(pairs.splitlines()) == (3 if repeat_rejection else 6)
+    shards = list((tmp_path / ast.book_id / "training_shards" / "vol01").glob("*.json"))
+    assert len(shards) == (3 if repeat_rejection else 6)
 
 
 def test_daemon_retries_with_field_path_and_admits_flat_payload(

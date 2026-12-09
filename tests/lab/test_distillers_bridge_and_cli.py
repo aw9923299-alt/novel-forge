@@ -629,3 +629,36 @@ def test_native_max_requests_allows_one_clean_completion(
     (trace,) = (target / "traces").glob("*.jsonl")
     assert [row["span_id"] for row in _rows(trace)] == ["intent", "call"]
     assert len(query_domain_mechanisms(target, domain="仓运")) == 1
+
+
+def test_sft_from_v2_shard_uses_only_writer_visible_input(tmp_path):
+    source = _training_archive(tmp_path)
+    record = _rows(source)[0]
+    from novel_forge.vnext.models import canonical_sha256
+
+    visible = {"system": "写手", "user": "码头"}
+    scene_ir = {"private": "审计密文"}
+    record.update(
+        schema_version=2,
+        entry_state_hash="1" * 64,
+        writer_input_hash=canonical_sha256(visible),
+        scene_contract_hash=canonical_sha256(scene_ir),
+        commit_manifest_hash="4" * 64,
+        writer_input=visible,
+        scene_ir_json=scene_ir,
+    )
+    source.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    target = tmp_path / "dataset.jsonl"
+    assert export_sft_dataset(source, target) == 1
+    assert [item["content"] for item in _rows(target)[0]["messages"][:2]] == [
+        "写手",
+        "码头",
+    ]
+    assert "审计密文" not in target.read_text(encoding="utf-8")
+    assert export_dpo_dataset(source, target) == 1
+    assert _rows(target)[0]["prompt"] == "写手\n\n码头"
+    assert "审计密文" not in target.read_text(encoding="utf-8")
+    record["writer_input"]["user"] = "被替换的输入"
+    source.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid training pair"):
+        export_sft_dataset(source, target)

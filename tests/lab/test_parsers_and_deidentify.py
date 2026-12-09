@@ -155,3 +155,52 @@ def test_gate_checks_names_and_releases_abstract_rephrasing():
     }
     assert gate.check(ignored, source, ["柳鸣川"]).passed
     assert not gate.check(ignored, source, ["柳鸣川"], include_metadata=True).passed
+
+
+def test_normalized_jsonl_round_trips_through_both_distillers(tmp_path, monkeypatch):
+    from novel_forge.lab import cli
+    from novel_forge.v2.llm_port import FakeLLMClient
+    from test_distillers_bridge_and_cli import _source, _novel_reply, _domain_reply
+
+    source = _source(tmp_path)
+    fake = FakeLLMClient(
+        responses_by_stage={
+            "lab_distill_domain": [_domain_reply()],
+            "lab_distill_novel": [_novel_reply()],
+        }
+    )
+    monkeypatch.setattr(cli, "_provider", lambda *_: fake)
+    assert cli.main(["parse", str(source), "--output", str(tmp_path)]) == 0
+    exported = tmp_path / "chapters.jsonl"
+    assert parse_corpus(exported)[0].body_text == parse_corpus(source)[0].body_text
+    for command, flag, value in [
+        ("distill-domain", "--domain", "仓运"),
+        ("distill-novel", "--genre", "经营"),
+    ]:
+        assert (
+            cli.main([command, str(exported), flag, value, "--lab-dir", str(tmp_path)])
+            == 0
+        )
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"body_text": "甲", "body": "乙"},
+        {"text": "乙", "content": "甲"},
+        {"body_text": "  ", "body": ""},
+        {},
+    ],
+)
+def test_jsonl_rejects_conflicting_or_empty_body_aliases(tmp_path, body):
+    source = tmp_path / "input.jsonl"
+    source.write_text(json.dumps(body), encoding="utf-8")
+    with pytest.raises(ValueError, match="line 1"):
+        parse_corpus(source)
+
+
+def test_jsonl_accepts_agreeing_body_aliases(tmp_path):
+    source = tmp_path / "input.jsonl"
+    source.write_text(json.dumps({"content": " ", "body_text": "甲", "body": "甲"}))
+    assert parse_corpus(source)[0].body_text == "甲"

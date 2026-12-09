@@ -60,6 +60,7 @@ class GraphWakeupEngine:
         active_actor_ids: Iterable[str] = (),
         active_prop_ids: Iterable[str] = (),
         active_faction_ids: Iterable[str] = (),
+        scope: str = "committed_frontier",
     ) -> list[WakeupCandidate]:
         if current_chapter < 1 or state.as_of_chapter >= current_chapter:
             raise ValueError(
@@ -145,7 +146,7 @@ class GraphWakeupEngine:
                 )
 
         for event in self._store.query_events_by_entities(
-            state.book_id, active, regions, current_chapter, None
+            state.book_id, active, regions, current_chapter, None, scope=scope
         ):
             anchors = active.intersection(event.entity_refs)
             for entity_id in event.entity_refs:
@@ -176,7 +177,7 @@ class GraphWakeupEngine:
                         (*first.path, entity_id),
                     )
         for event in self._store.query_events_by_entities(
-            state.book_id, first_hop.keys(), (), current_chapter, None
+            state.book_id, first_hop.keys(), (), current_chapter, None, scope=scope
         ):
             via_ids = first_hop.keys() & set(event.entity_refs)
             for entity_id in event.entity_refs:
@@ -216,7 +217,12 @@ class GraphWakeupEngine:
                             region=event.region,
                         )
                         for event in self._store.query_events_by_entities(
-                            state.book_id, {entity_id}, (), current_chapter, 2
+                            state.book_id,
+                            {entity_id},
+                            (),
+                            current_chapter,
+                            2,
+                            scope=scope,
                         )
                     ],
                 )
