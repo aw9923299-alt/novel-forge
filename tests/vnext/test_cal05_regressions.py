@@ -1,8 +1,14 @@
 import json
+from pathlib import Path
 
 import pytest
 
-from novel_forge.v2.llm_port import FakeLLMClient, _active_trace
+from novel_forge.v2.llm_port import (
+    FakeLLMClient,
+    ProviderOutputTruncated,
+    _active_trace,
+)
+from novel_forge.v2.prompts import DEFAULT_PROMPTS as V2_PROMPTS
 from novel_forge.v2.storage import InMemoryStoryStore
 from novel_forge.vnext import (
     BackPatchEngine,
@@ -11,6 +17,7 @@ from novel_forge.vnext import (
     WorldReplayEngine,
 )
 from novel_forge.vnext.rendering import VolumeRenderer
+from novel_forge.vnext.prompting import DEFAULT_PROMPTS as VNEXT_PROMPTS
 
 
 def _render(tmp_path, blueprint, ast, base, fake):
@@ -186,3 +193,125 @@ def test_duplicate_latent_clue_creates_safe_new_plant_and_keeps_payoff_link(
         e for e in compiled.chapters[0].ordered_events() if e.origin == "BACK_PATCH"
     )
     assert "seeded" not in installed.entity_refs and "seeded~2" in installed.entity_refs
+
+
+def test_pass4_auditor_uses_vnext_rubric_on_initial_and_retry_calls(
+    tmp_path,
+    tide_blueprint,
+    slice2_volume,
+):
+    ast, base = slice2_volume(1)
+    original_path = Path(V2_PROMPTS) / "auditor_system.md"
+    original = original_path.read_bytes()
+    rubric = (VNEXT_PROMPTS / "auditor_system.md").read_text(encoding="utf-8").strip()
+    lines = ["渡船靠岸。", "老渔人收起钓线。", "窗格投下窄影。"]
+
+    class TruncateOnce(FakeLLMClient):
+        truncated = False
+
+        def complete(self, system, user, *, temperature, json_mode=False, stage=""):
+            if stage == "continuity_audit" and not self.truncated:
+                self.truncated = True
+                self.calls.append((system, user, temperature, json_mode, stage))
+                raise ProviderOutputTruncated()
+            return super().complete(
+                system,
+                user,
+                temperature=temperature,
+                json_mode=json_mode,
+                stage=stage,
+            )
+
+    fake = TruncateOnce(
+        responses_by_stage={
+            "scene_writing": lines,
+            "prose_polishing": lines,
+            "continuity_audit": ['{"issues":[]}'],
+        }
+    )
+    rendered, _ = _render(tmp_path, tide_blueprint, ast, base, fake)
+    assert rendered.rendered_chapters == [1]
+    initial, retry = [call for call in fake.calls if call[-1] == "continuity_audit"]
+    assert all(
+        call[0].startswith(rubric) and "### 场景 3" in call[1]
+        for call in (initial, retry)
+    )
+    assert "上次输出未完成" in retry[0]
+    assert original_path.read_bytes() == original
+
+
+def test_pass4_repairs_three_reported_scenes_in_order_and_reaudits(
+    tmp_path,
+    tide_blueprint,
+    slice2_volume,
+):
+    ast, base = slice2_volume(2)
+    opening = ["渡船停在水边。", "石阶有薄霜。", "仓门合上。", "铜尺横在窗前。"]
+    faulty = ["折角页朝外。", "旁人暗自盘算。", "抽错了沾墨的那页。"]
+    replacements = [
+        "折角压回册内。",
+        "他看见对面的人叩了两下案面。",
+        "编号栏洇墨的页被平码在桌角。",
+    ]
+    initial = [
+        {
+            "severity": "critical_continuity",
+            "category": category,
+            "scene_no": n,
+            "excerpt": excerpt,
+            "suggestion": guidance,
+        }
+        for n, excerpt, category, guidance in zip(
+            (2, 3, 4),
+            faulty,
+            ("收官未兑现", "pov_boundary", "收官未兑现"),
+            ("把折角页翻回原处。", "只写可见的手势。", "把编号栏洇墨页放在桌角。"),
+            strict=True,
+        )
+    ]
+    initial.reverse()
+    lines = opening + faulty
+    fake = FakeLLMClient(
+        responses_by_stage={
+            "scene_writing": lines,
+            "prose_polishing": lines + replacements,
+            "scene_patching": replacements,
+            "continuity_audit": [
+                '{"issues":[]}',
+                json.dumps({"issues": initial}, ensure_ascii=False),
+                '{"issues":[]}',
+            ],
+        }
+    )
+    rendered, story = _render(tmp_path, tide_blueprint, ast, base, fake)
+    repairs = [call[1] for call in fake.calls if call[-1] == "scene_patching"]
+    assert len(repairs) == 3
+    for i, (prompt, excerpt) in enumerate(zip(repairs, faulty, strict=True)):
+        assert "以下原句存在硬伤" in prompt and excerpt in prompt
+        if i:
+            assert replacements[i - 1] in prompt
+    assert [draft.version for draft in story.get_scene_drafts(ast.book_id, 2)] == [
+        1,
+        2,
+        2,
+        2,
+    ]
+    assert rendered.volume_ast.chapters[1].lifecycle == "RENDERED_PROSE"
+    recheck = [call[1] for call in fake.calls if call[-1] == "continuity_audit"][-1]
+    assert all(prose in recheck for prose in replacements)
+
+
+def test_pass4_does_not_commit_when_audit_is_unavailable(
+    tmp_path, tide_blueprint, slice2_volume
+):
+    ast, base = slice2_volume(1)
+    lines = ["渡船靠岸。", "老渔人收起钓线。", "窗格投下窄影。"]
+    fake = FakeLLMClient(
+        responses_by_stage={
+            "scene_writing": lines,
+            "prose_polishing": lines,
+            "continuity_audit": ['{"issues":[{"severity":"invalid"}]}'],
+        }
+    )
+    with pytest.raises(ValueError, match="正文终检不可用"):
+        _render(tmp_path, tide_blueprint, ast, base, fake)

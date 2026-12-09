@@ -33,6 +33,7 @@ from .models import (
     WorldState,
     canonical_sha256,
 )
+from .prompting import DEFAULT_PROMPTS
 from .storage import RevisionConflictError, VNextStore
 from .training_archive import (
     SkeletonProsePair,
@@ -130,6 +131,22 @@ def _normalize_audit_severity(
         else issue
         for issue in issues
     ]
+
+
+class _Pass4Auditor(ContinuityAuditor):
+    def __init__(self, store: StoryStore, llm: LLMClient):
+        super().__init__(store, llm, prompts_dir=DEFAULT_PROMPTS)
+
+    def _review(self, book_id, chapter_no, *, system, retry_system, **kwargs):
+        # INVARIANT: A truncated reply must be retried against the same severity rubric.
+        return super()._review(
+            book_id,
+            chapter_no,
+            system=system,
+            retry_system=system
+            + "\n上次输出未完成。按本规则复核，缩短原文引句和修订建议，只输出完整 JSON。",
+            **kwargs,
+        )
 
 
 def _writer_note(issue: AuditIssue, mask: WriterTruthMask) -> AuditIssue:
@@ -364,7 +381,7 @@ class VolumeRenderer:
         style_anchor_path,
         archive_training_pairs,
     ):
-        auditor = ContinuityAuditor(self.v2, self.llm)
+        auditor = _Pass4Auditor(self.v2, self.llm)
         world = base
         outputs = []
         count = 0
@@ -560,14 +577,20 @@ class VolumeRenderer:
             )
 
         prose = {draft.scene_no: polish(draft) for draft in drafts}
-        for round_no in range(3):
+        max_repair_rounds = 2
+        max_repair_scenes = min(len(chapter.scenes), 4)
+        for round_no in range(max_repair_rounds + 1):
             issues = auditor.audit(
                 book,
                 plan,
                 previous,
-                "\n\n".join(prose.values()),
+                "\n\n".join(
+                    f"### 场景 {scene_no}\n{text}" for scene_no, text in prose.items()
+                ),
                 final_check=True,
             )
+            if any(issue.category == "audit_unavailable" for issue in issues):
+                raise ValueError(f"第 {number} 章正文终检不可用，无法提交。")
             issues = _normalize_audit_severity(issues, plan, prose)
             hard = [
                 issue for issue in issues if issue.severity == "critical_continuity"
@@ -575,11 +598,11 @@ class VolumeRenderer:
             if not hard:
                 return drafts, prose, issues
             targets = {issue.scene_no for issue in hard}
-            if round_no == 2:
+            if round_no == max_repair_rounds:
                 raise ValueError(
                     f"第 {number} 章正文定向重写后复审未通过：{[issue.category for issue in hard]}"
                 )
-            if len(targets) > 2 or not targets <= prose.keys():
+            if len(targets) > max_repair_scenes or not targets <= prose.keys():
                 raise ValueError(
                     f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
                 )
@@ -590,7 +613,7 @@ class VolumeRenderer:
                 and _echoes_excerpt(prose[issue.scene_no + 1], issue.excerpt)
             }
             targets |= dependent
-            if len(targets) > 2:
+            if len(targets) > max_repair_scenes:
                 raise ValueError(
                     f"第 {number} 章正文终检未通过：关联场景超过局部重写上限"
                 )
