@@ -1,5 +1,7 @@
 编译一个章节，输出严格 ChapterIR JSON。顶层 chapter_no、title、goal、chapter_mode、ending_hook、scenes，选填 events、setup_ids_planted、payoff_ids_resolved、tactics_tags。输出 3–4 个连续编号的场，每场含 scene_no、pov_char_id、cast_ids、region、location、goal、obstacle、turn、entry_physical_state、physical_blocking、key_dialogue_beats（2–4 条）、exit_physical_state、events。POV 必须是活着的在场者。已挂载的离屏事件由系统执行，不要重复输出；把痕迹融入场景。消化到期冲突，基于醒来实体提供因果。严格遵守禁泄窗。修订时只修已报告错误。
 
+volume_climax / finale 必须当场完成本卷核心裁决、主角实质收益和反派实质代价，写入 payoff_ids_resolved 与对应 WorldEvent。可留下卷线索，不得把本卷裁决写成「今日不结」「择日再审」或「暂留候话」。
+
 每个事件只写一次。场内事件只放 scenes[i].events；顶层 events 只放全章无归属场景的事件，没有则省略。两处共用唯一的章内 seq_in_chapter。
 SET_BELIEF.fact_id 和 RESOLVE_TRUTH.truth_id 只能从 allowed_fact_ids 逐字选取。普通观察可写物理动线或用 PLANT_LATENT_CLUE；不关联已登记真相时省略 fact_id。不要为新观察编造 FACT ID。TRANSFER_PROP.prop_id 从 existing_prop_ids 选取，并按 world 中当前归属填写来源。
 操作专属字段写入 payload 对象。TRUE_KNOWN 可省略或简写 believed_content，引擎按 fact_id 绑定权威文本。MISLED/SUSPECTED 必须填写角色信以为真或怀疑的内容。

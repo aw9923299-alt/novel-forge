@@ -6,6 +6,7 @@ import re
 from pydantic import BaseModel
 
 from novel_forge.v2.models import (
+    CLOSURE_MODES,
     BookBlueprint,
     ChapterPlan,
     ChapterSkeleton,
@@ -26,6 +27,28 @@ from novel_forge.v2.models import (
 from .models import ChapterIR, DirectorState, SceneIR, WorldState
 
 _MODES = {"setup", "escalation", "reversal", "volume_climax", "finale"}
+
+_CLIMAX_SETTLEMENT = (
+    "【卷末终局结算要求：必须当场落实本卷核心裁决与主角实质收益/反派实质代价，"
+    "不可只判择日再审或暂留候话；章末可留下一卷长线钩子】"
+)
+_ACTOR_STATUS = {
+    "alive": "ALIVE，当前无新伤病",
+    "injured": "INJURED，伤病只归该角色，部位与程度沿用已确认事实",
+    "captured": "CAPTURED，被俘状态只归该角色",
+    "dead": "DEAD，已死亡，禁止实际出场",
+    "missing": "MISSING，行踪不明",
+}
+
+
+def actor_status_anchors(ledger: StateLedger, cast_ids: list[str]) -> dict[str, str]:
+    cast = set(cast_ids)
+    return {
+        char_id: f"{character.name}：{_ACTOR_STATUS[character.status]}"
+        for char_id, character in sorted(ledger.characters.items())
+        if char_id in cast or character.status != "alive"
+    }
+
 
 _ASSERTION = re.compile(
     r"同源|纹同|火漆同|一个路数|一样|相似|同一(?:处|枚|套|纹)|对(?:上|得上|得起)"
@@ -306,6 +329,8 @@ def chapter_ir_to_v2_plan_and_skeleton(
         exit_state = scene.exit_physical_state or scene.exit_state
         dialogue = scene.key_dialogue_beats or scene.key_dialogue
         blocking = _blocking(scene, dialogue)
+        if mode in CLOSURE_MODES and scene is chapter_ir.scenes[-1]:
+            blocking += "\n" + _CLIMAX_SETTLEMENT
         if scene.scene_no == 1 and chapter_ir.offscreen_events:
             tells = dict.fromkeys(
                 event.observable_tell.strip()
@@ -349,7 +374,11 @@ def chapter_ir_to_v2_plan_and_skeleton(
         inherited_consequence=chapter_ir.scenes[0].entry_physical_state
         if chapter_ir.scenes
         else "",
-        core_conflict=chapter_ir.goal,
+        core_conflict=(
+            f"{chapter_ir.goal}\n{_CLIMAX_SETTLEMENT}"
+            if mode in CLOSURE_MODES
+            else chapter_ir.goal
+        ),
         conflict_tags=chapter_ir.tactics_tags,
         scenes=plan_scenes,
         planned_deltas=[],
