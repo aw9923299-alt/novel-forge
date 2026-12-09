@@ -298,6 +298,16 @@ BLUEPRINT_STAGES = frozenset(
 )
 _BLUEPRINT_MODEL_STAGES = BLUEPRINT_STAGES | {"blueprint_roll_volume"}
 _SKELETON_STAGES = frozenset({"chapter_skeleton", "skeleton_revision"})
+_VNEXT_DIRECTOR_STAGES = frozenset(
+    {
+        "vnext_back_patch",
+        "vnext_reconcile",
+        "vnext_pass0_branch",
+        "vnext_pass0_select",
+        "vnext_pass1_chapter_ir",
+        "vnext_daemon",
+    }
+)
 _STAGE_MODELS = {
     "story_planning": "NOVEL_FORGE_V2_PLANNER_MODEL",
     "scene_writing": "NOVEL_FORGE_V2_WRITER_MODEL",
@@ -317,7 +327,7 @@ def provider_for_stage(stage: str) -> str:
     return (
         (planning or general)
         if stage == "story_planning"
-        or stage in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES
+        or stage in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES | _VNEXT_DIRECTOR_STAGES
         else (general or planning)
     )
 
@@ -328,11 +338,16 @@ def _model_override(stage: str) -> str:
         specific = ("NOVEL_FORGE_V2_SKELETON_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
     elif stage in _BLUEPRINT_MODEL_STAGES:
         specific = ("NOVEL_FORGE_V2_BLUEPRINT_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
+    elif stage in _VNEXT_DIRECTOR_STAGES:
+        specific = ("NOVEL_FORGE_VNEXT_DIRECTOR_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
+        if stage == "vnext_daemon":
+            specific = ("NOVEL_FORGE_VNEXT_DAEMON_MODEL", *specific)
     else:
         specific = (_STAGE_MODELS.get(stage, ""),)
     if (
         stage != "story_planning"
-        and stage not in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES
+        and stage
+        not in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES | _VNEXT_DIRECTOR_STAGES
     ):
         legacy = tuple(reversed(legacy))
     keys = (*specific, "NOVEL_FORGE_V2_DEFAULT_MODEL", *legacy)
@@ -424,7 +439,6 @@ def _unsupported_temperature(error: Exception) -> bool:
 
 
 class ExistingProviderLLMAdapter:
-
     def __init__(
         self,
         provider: ProviderAdapterV2 | LocalDeepSeek | LocalOpenAI,

@@ -21,6 +21,7 @@ test = ["pytest>=8", "ruff==0.15.20"]
 
 [project.scripts]
 novel-forge-v2 = "novel_forge.v2.cli:main"
+novel-forge-vnext = "novel_forge.vnext.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -28,3 +29,5 @@ where = ["src"]
 [tool.setuptools.data-files]
 "share/novel-forge/config/v2_lean" = ["config/v2_lean/schema_postgres.sql", "config/v2_lean/style_anchor.md"]
 "share/novel-forge/config/v2_lean/prompts" = ["config/v2_lean/prompts/*.md"]
+"share/novel-forge/config/vnext" = ["config/vnext/schema_postgres.sql"]
+"share/novel-forge/config/vnext/prompts" = ["config/vnext/prompts/*.md"]
