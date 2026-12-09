@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from itertools import groupby
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import ValidationInfo, model_validator
 
 from novel_forge.v2.llm_port import LLMClient, llm_trace_context
 from novel_forge.v2.models import BookBlueprint
@@ -78,10 +78,39 @@ class _Selection(Contract):
     reason: str
 
 
+def _offscreen_signature(event: WorldEvent) -> str:
+    # INVARIANT: The host allocates ID and order. All other fields must match.
+    return canonical_sha256(
+        event.model_dump(mode="json", exclude={"event_id", "seq_in_chapter"})
+    )
+
+
+def _drop_offscreen_echoes(events: list, due_events: list[WorldEvent]) -> list:
+    admitted = {event.event_id: _offscreen_signature(event) for event in due_events}
+    signatures = tuple(admitted.values())
+    retained = []
+    for raw in events:
+        if not isinstance(raw, dict) or raw.get("origin") != "OFF_SCREEN_DAEMON":
+            retained.append(raw)
+            continue
+        event = WorldEvent.model_validate(normalize_event_payload(raw))
+        signature = _offscreen_signature(event)
+        if event.event_id in admitted:
+            matches = signature == admitted[event.event_id]
+        else:
+            matches = signatures.count(signature) == 1
+        if not matches:
+            raise ValueError(
+                f"off-screen event {event.event_id} does not match an admitted daemon event; "
+                "omit off-screen events from generated chapter output"
+            )
+    return retained
+
+
 class _GeneratedChapter(ChapterIR):
     @model_validator(mode="before")
     @classmethod
-    def _normalize_event_output(cls, value):
+    def _normalize_event_output(cls, value, info: ValidationInfo):
         if not isinstance(value, dict):
             return value
         scenes = value.get("scenes")
@@ -112,6 +141,10 @@ class _GeneratedChapter(ChapterIR):
                     update={"scene_no": scope}
                 )
         value = {**value, "scenes": normalized_scenes}
+        due_events = (info.context or {}).get("due_events", [])
+        for field in ("events", "offscreen_events"):
+            if isinstance(events := value.get(field), list):
+                value[field] = _drop_offscreen_echoes(events, due_events)
         flat = value.get("events")
         if not isinstance(flat, list):
             return value
@@ -203,7 +236,16 @@ def _no_forbidden_truths(text: str, blueprint: BookBlueprint, chapter_no: int) -
 def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> ChapterIR:
     if chapter.offscreen_events:
         raise ValueError("only admitted daemon moves can supply offscreen_events")
-    if any(event.origin != "ON_SCREEN" for event in chapter.ordered_events()):
+    admitted_signatures = {_offscreen_signature(event) for event in due_events}
+    if any(
+        event.origin != "ON_SCREEN"
+        or (
+            admitted_signatures
+            and _offscreen_signature(event.model_copy(update={"origin": "OFF_SCREEN_DAEMON"}))
+            in admitted_signatures
+        )
+        for event in chapter.ordered_events()
+    ):
         raise ValueError(
             "chapter generation cannot emit admitted off-screen or back patch events"
         )
@@ -628,7 +670,9 @@ class VolumeCompiler:
                 stage="vnext_pass1_chapter_ir",
             )
             try:
-                chapter = parse_output(response.text, _GeneratedChapter)
+                chapter = parse_output(
+                    response.text, _GeneratedChapter, context={"due_events": due_events}
+                )
                 if (
                     chapter.chapter_no != number
                     or chapter.lifecycle != "DRAFT_IR"

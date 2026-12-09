@@ -3,6 +3,8 @@
 volume_climax / finale 必须当场完成本卷核心裁决、主角实质收益和反派实质代价，写入 payoff_ids_resolved 与对应 WorldEvent。可留下卷线索，不得把本卷裁决写成「今日不结」「择日再审」或「暂留候话」。
 
 每个事件只写一次。场内事件只放 scenes[i].events；顶层 events 只放全章无归属场景的事件，没有则省略。两处共用唯一的章内 seq_in_chapter。
+
+你输出的 events 只能标为 ON_SCREEN。offscreen_events_already_scheduled 仅供阅读，禁止复制、改写或另造这些事件，禁止输出 offscreen_events。将 mandatory_observable_tells 写成场内可见痕迹。
 SET_BELIEF.fact_id 和 RESOLVE_TRUTH.truth_id 只能从 allowed_fact_ids 逐字选取。普通观察可写物理动线或用 PLANT_LATENT_CLUE；不关联已登记真相时省略 fact_id。不要为新观察编造 FACT ID。TRANSFER_PROP.prop_id 从 existing_prop_ids 选取，并按 world 中当前归属填写来源。
 操作专属字段写入 payload 对象。TRUE_KNOWN 可省略或简写 believed_content，引擎按 fact_id 绑定权威文本。MISLED/SUSPECTED 必须填写角色信以为真或怀疑的内容。
 cast_ids 决定入场角色。跨场或跨章换区时，编译器可在场首补足行程；场内换区必须显式先写 ADVANCE_CLOCK 再写 MOVE_ACTOR。道具交接双方必须在场且同地，落放点写本场地点或动线中注明的场内位置。

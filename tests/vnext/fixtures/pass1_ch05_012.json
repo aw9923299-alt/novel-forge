@@ -1,0 +1,225 @@
+{
+  "chapter_no": 5,
+  "title": "木牌销毁与残炉崩毁",
+  "goal": "沈砚在矿场称重棚与灰炉坊之间设局，以周烈销毁木牌的行为反坐实记录中真的那一半，拿到完整证据。",
+  "chapter_mode": "reversal",
+  "ending_hook": "七号残炉崩毁，老杂役被迫离宗；沈砚手中握着从灰烬里抢出的半页账册与朱砂拓样，证据到手。",
+  "scenes": [
+    {
+      "scene_no": 1,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "region": "青崖赤砂矿",
+      "location": "矿场外山道·称重棚侧",
+      "goal": "沈砚以抄牌为名接近称重棚，确认旧木牌是否还在，并设法留下木牌未被销毁前的读数凭证。",
+      "obstacle": "周烈已抢先一步将旧木牌从棚内取出，正往炉膛方向走，护矿杂役拦在棚口不让沈砚靠近。",
+      "turn": "沈砚不争木牌，转而要求当场抄录棚柱上残留的旧刻痕读数，周烈为显大方允了，却不知沈砚抄的是木牌背面压痕的拓样。",
+      "entry_physical_state": "沈砚袖中藏着铜火尺、旧炉灰账册与朱砂拓样，站在称重棚外三步，护矿杂役横臂拦路；周烈背对棚口，手中拎着旧称重木牌，正往炉膛方向走。",
+      "physical_blocking": "沈砚停在棚外三步，护矿杂役横臂拦在棚口；周烈拎木牌从棚内走出，经过沈砚面前时故意将木牌翻了个面，露出背面压痕。沈砚低头抄录棚柱刻痕，指尖在袖内拓样上暗暗比对木牌背面压痕的间距。",
+      "key_dialogue_beats": [
+        "周烈：这牌子旧了，称不准，今日就烧了换新的。你抄柱上的刻痕做什么？",
+        "沈砚：柱上刻痕是历年校秤留下的，烧了牌子，刻痕还在，抄一份回去对账用。",
+        "周烈：随你抄。抄完赶紧走，矿场不是灰炉坊的人该待的地方。"
+      ],
+      "exit_physical_state": "周烈拎着旧木牌走向炉膛，沈砚抄完柱上刻痕，袖中拓样已按木牌背面压痕的间距补全了关键几道。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S1-01",
+          "chapter_no": 5,
+          "seq_in_chapter": 2,
+          "scene_no": 1,
+          "origin": "ON_SCREEN",
+          "op": "PLANT_LATENT_CLUE",
+          "actor_id": "CHAR-01",
+          "region": "青崖赤砂矿",
+          "entity_refs": ["CHAR-01", "PROP-03", "LAB-C5-WOOD-BACK-IMPRINT"],
+          "payload": {
+            "clue_id": "LAB-C5-WOOD-BACK-IMPRINT",
+            "surface_desc": "沈砚袖中朱砂拓样上多出几道间距不等的压痕，与称重棚柱上历年校秤刻痕的间距一一对应，是旧木牌背面长期抵在柱上留下的。",
+            "location": "矿场外山道·称重棚侧",
+            "holder_id": "CHAR-01"
+          }
+        }
+      ]
+    },
+    {
+      "scene_no": 2,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "region": "青崖赤砂矿",
+      "location": "矿场炉膛前",
+      "goal": "沈砚在周烈销毁木牌时当场指出木牌背面压痕与棚柱刻痕的对应关系，逼周烈在众人面前承认木牌上的读数是真的。",
+      "obstacle": "周烈已将木牌投入炉膛，火舌吞没木牌，护矿杂役围上来要赶沈砚走。",
+      "turn": "沈砚不抢木牌，只将拓样举给围观杂役看，指出木牌烧了，但棚柱刻痕和拓样上的压痕还在，木牌上的读数烧不掉；周烈情急之下喝令杂役夺拓样，反而坐实了他在意。",
+      "entry_physical_state": "沈砚站在炉膛前五步，手中捏着朱砂拓样；周烈已将旧木牌举到炉口，护矿杂役分列两侧。",
+      "physical_blocking": "周烈将木牌丢入炉膛，火舌腾起；沈砚不退，反而上前一步，将拓样举到与肩平，让周围杂役都能看见拓样上的压痕。护矿杂役伸手来夺，沈砚侧身避开，将拓样收回袖中。",
+      "key_dialogue_beats": [
+        "沈砚：牌子烧了，可棚柱上的刻痕还在，拓样上的压痕也在。这牌子上的读数，烧不掉。",
+        "周烈：你拓的是柱上刻痕，跟牌子有什么关系！",
+        "沈砚：柱上刻痕的间距，和牌子背面的压痕一一对得上。牌子抵在柱上多少年，压痕就是多少年。",
+        "周烈（对杂役）：把他手里的东西拿过来！"
+      ],
+      "exit_physical_state": "木牌在炉膛中烧成焦炭，沈砚将拓样收回袖中，护矿杂役扑空；围观杂役面面相觑，周烈脸色铁青。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S2-01",
+          "chapter_no": 5,
+          "seq_in_chapter": 3,
+          "scene_no": 2,
+          "origin": "ON_SCREEN",
+          "op": "TRANSFER_PROP",
+          "actor_id": "CHAR-02",
+          "region": "青崖赤砂矿",
+          "entity_refs": ["CHAR-02", "PROP-03"],
+          "payload": {
+            "prop_id": "PROP-03",
+            "from_holder_id": "CHAR-02",
+            "to_location": "矿场炉膛"
+          }
+        },
+        {
+          "event_id": "EV-CH5-S2-02",
+          "chapter_no": 5,
+          "seq_in_chapter": 4,
+          "scene_no": 2,
+          "origin": "ON_SCREEN",
+          "op": "SET_BELIEF",
+          "actor_id": "CHAR-01",
+          "region": "青崖赤砂矿",
+          "entity_refs": ["CHAR-01", "TRUTH-01"],
+          "payload": {
+            "holder_id": "CHAR-01",
+            "fact_id": "TRUTH-01",
+            "stance": "TRUE_KNOWN",
+            "confidence": 0.95
+          }
+        },
+        {
+          "event_id": "EV-CH5-S2-03",
+          "chapter_no": 5,
+          "seq_in_chapter": 5,
+          "scene_no": 2,
+          "origin": "ON_SCREEN",
+          "op": "SET_BELIEF",
+          "actor_id": "CHAR-02",
+          "region": "青崖赤砂矿",
+          "entity_refs": ["CHAR-02", "TRUTH-01"],
+          "payload": {
+            "holder_id": "CHAR-02",
+            "fact_id": "TRUTH-01",
+            "stance": "SUSPECTED",
+            "confidence": 0.8,
+            "believed_content": "沈砚从棚柱刻痕和拓样上已经看出木牌读数是真的，他手里那几张纸不能留。"
+          }
+        }
+      ]
+    },
+    {
+      "scene_no": 3,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02"],
+      "region": "外门灰炉坊",
+      "location": "七号残炉炉前",
+      "goal": "沈砚赶回灰炉坊，在残炉崩毁前抢出老杂役藏下的半页账册，与拓样、铜火尺读数合为完整证据链。",
+      "obstacle": "七号残炉炉壁已出现裂纹，炉内火脉炭失控，老杂役被周烈的人拦在坊外不得入内。",
+      "turn": "残炉崩毁，沈砚在炉壁塌落前从炉后墙角抢出老杂役藏的半页账册，铜火尺测出矿渣含晶与账册读数吻合，证据链闭合；老杂役被周烈以‘年迈不堪用’为由逐出宗门。",
+      "entry_physical_state": "沈砚从矿场赶回灰炉坊，袖中拓样与账册贴身收着；七号残炉炉壁裂纹已扩至半尺，炉口喷出灼热气流，老杂役被两名护矿杂役拦在坊门外。",
+      "physical_blocking": "沈砚绕过拦人的杂役，从侧门冲入灰炉坊，直奔七号残炉炉后墙角。炉壁裂纹在头顶蔓延，他蹲身从墙角砖缝里抠出油布包着的半页账册，同时铜火尺扫过炉前矿渣堆。炉壁轰然塌落，沈砚滚身避开，账册和拓样仍攥在手中。",
+      "key_dialogue_beats": [
+        "老杂役（在坊门外喊）：炉子要塌了！那半页账我藏在炉后墙角砖缝里——",
+        "沈砚（对拦人的杂役）：你们拦他，是怕他看见炉子怎么塌的？",
+        "周烈（在坊外）：年迈不堪用，今日起不必再来了。",
+        "沈砚（从灰烬中站起，举着账册）：矿渣含晶读数、账册炉次、木牌压痕——三样对得上。周执事，你烧了木牌，烧不掉这三样。"
+      ],
+      "exit_physical_state": "七号残炉塌成一堆焦黑碎砖，沈砚站在灰烬中，左手攥着半页账册，右手捏着朱砂拓样，铜火尺插在腰间；老杂役被护矿杂役架着往坊外走，回头看了沈砚一眼。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S3-01",
+          "chapter_no": 5,
+          "seq_in_chapter": 6,
+          "scene_no": 3,
+          "origin": "ON_SCREEN",
+          "op": "PLANT_LATENT_CLUE",
+          "actor_id": "CHAR-01",
+          "region": "外门灰炉坊",
+          "entity_refs": ["CHAR-01", "LAB-C5-HALF-LEDGER"],
+          "payload": {
+            "clue_id": "LAB-C5-HALF-LEDGER",
+            "surface_desc": "半页账册从炉后墙角砖缝中取出，纸边焦黄，上面用炭条记着七号残炉最后三次炉次的矿渣含晶读数，与铜火尺当场测得的数据逐项吻合。",
+            "location": "外门灰炉坊·七号残炉炉后墙角",
+            "holder_id": "CHAR-01"
+          }
+        },
+        {
+          "event_id": "EV-CH5-S3-02",
+          "chapter_no": 5,
+          "seq_in_chapter": 7,
+          "scene_no": 3,
+          "origin": "ON_SCREEN",
+          "op": "SET_BELIEF",
+          "actor_id": "CHAR-01",
+          "region": "外门灰炉坊",
+          "entity_refs": ["CHAR-01", "TRUTH-03"],
+          "payload": {
+            "holder_id": "CHAR-01",
+            "fact_id": "TRUTH-03",
+            "stance": "TRUE_KNOWN",
+            "confidence": 0.9
+          }
+        },
+        {
+          "event_id": "EV-CH5-S3-03",
+          "chapter_no": 5,
+          "seq_in_chapter": 8,
+          "scene_no": 3,
+          "origin": "ON_SCREEN",
+          "op": "ACTOR_STATUS",
+          "actor_id": "CHAR-02",
+          "region": "外门灰炉坊",
+          "entity_refs": ["CHAR-02"],
+          "payload": {
+            "status": "ALIVE"
+          }
+        },
+        {
+          "event_id": "EV-CH5-S3-04",
+          "chapter_no": 5,
+          "seq_in_chapter": 9,
+          "scene_no": 3,
+          "origin": "ON_SCREEN",
+          "op": "CHANGE_RELATION",
+          "actor_id": "CHAR-02",
+          "region": "外门灰炉坊",
+          "entity_refs": ["CHAR-02", "CHAR-01"],
+          "payload": {
+            "source_id": "CHAR-02",
+            "target_id": "CHAR-01",
+            "stance": "此子不能留，他手里那三样东西必须在下一次核销前消失。"
+          }
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EV-CH5-TOP-01",
+      "chapter_no": 5,
+      "seq_in_chapter": 1,
+      "origin": "OFF_SCREEN_DAEMON",
+      "op": "PLANT_LATENT_CLUE",
+      "actor_id": "CHAR-03",
+      "region": "内门执事堂",
+      "entity_refs": ["CHAR-03", "CHAR-03-CH05-kuangyuan-zhubi", "TRUTH-01"],
+      "payload": {
+        "clue_id": "CHAR-03-CH05-kuangyuan-zhubi",
+        "surface_desc": "案卷夹页多出一行未干的朱笔小注，墨色与核销印文一致，字迹却刻意压成沈砚的笔锋",
+        "location": "执事堂偏厅·废炉核销案前",
+        "holder_id": "CHAR-03",
+        "fact_id": "TRUTH-01"
+      },
+      "observable_tell": "案卷夹页多出一行未干的朱笔小注，墨色与核销印文一致，字迹却刻意压成沈砚的笔锋"
+    }
+  ],
+  "payoff_ids_resolved": ["TRUTH-01", "TRUTH-03"],
+  "tactics_tags": ["销毁反坐", "拓样比对", "证据链闭合"]
+}

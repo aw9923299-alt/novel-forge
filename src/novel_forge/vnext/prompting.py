@@ -73,11 +73,14 @@ def _invalid_constant(value: str) -> None:
     raise ValueError("non-finite JSON number")
 
 
-def parse_output[T: BaseModel](text: str, schema: type[T]) -> T:
+def parse_output[T: BaseModel](
+    text: str, schema: type[T], *, context: dict[str, object] | None = None
+) -> T:
     return schema.model_validate(
         json.loads(
             text, object_pairs_hook=_unique_object, parse_constant=_invalid_constant
-        )
+        ),
+        context=context,
     )
 
 
