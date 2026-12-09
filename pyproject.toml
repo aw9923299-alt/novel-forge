@@ -22,6 +22,7 @@ test = ["pytest>=8", "ruff==0.15.20"]
 [project.scripts]
 novel-forge-v2 = "novel_forge.v2.cli:main"
 novel-forge-vnext = "novel_forge.vnext.cli:main"
+novel-forge-lab = "novel_forge.lab.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
