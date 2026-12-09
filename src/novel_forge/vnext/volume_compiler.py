@@ -473,6 +473,21 @@ class VolumeCompiler:
         ]
         return view
 
+    def _chapter_entry_summary(self, state: WorldState, chapter_no: int) -> dict:
+        view = self._state_summary(state, chapter_no)
+        for prop_id, prop in state.props.items():
+            holder = state.actors.get(prop.holder_id)
+            view["props"][prop_id].update(
+                transfer_source=(
+                    {"from_holder_id": prop.holder_id}
+                    if prop.holder_id is not None
+                    else {"from_location": prop.location}
+                ),
+                effective_location=holder.location if holder is not None else prop.location,
+                effective_region=holder.region if holder is not None else prop.region,
+            )
+        return view
+
     def run_pass1_forward_ir(
         self,
         volume_no: int,
@@ -625,15 +640,30 @@ class VolumeCompiler:
             if proposal.visibility == "COVERT_OFFSCREEN"
             for event in normalized_daemon_events(proposal)
         ]
+        truth_windows = blueprint_truth_windows(self.blueprint)
+        # INVARIANT: Admitted unscoped events run before the first scene. Project
+        # their effects on a copy for planning; the authoritative replay still starts at world.
+        entry_world = world.model_copy(deep=True) if due_events else world
+        for event in due_events:
+            if issues := self.replayer.apply_event(entry_world, event, truth_windows):
+                raise ChapterCompilationError(
+                    f"第 {number} 章的已排期离屏事件未通过重放："
+                    f"{[issue.model_dump(mode='json') for issue in issues]}"
+                )
         existing_event_ids = {
             event.event_id for prior in ast.chapters for event in prior.ordered_events()
         }
         context = {
             "beat": beat.model_dump(mode="json"),
-            "world": self._state_summary(world, number),
+            "existing_clue_ids": sorted(
+                set(entry_world.latent_clues).union(
+                    clue_id for prior in ast.chapters for clue_id in prior.setup_ids_planted
+                )
+            ),
+            "world": self._chapter_entry_summary(entry_world, number),
             "last_actor_region_visits": {
                 actor: visit.model_dump(mode="json")
-                for actor, visit in sorted(world.actor_region_visits.items())
+                for actor, visit in sorted(entry_world.actor_region_visits.items())
             },
             "wakeup_candidates": [
                 candidate.model_dump(mode="json") for candidate in candidates
@@ -649,7 +679,7 @@ class VolumeCompiler:
                 for proposal in upcoming
                 if proposal.visibility != "COVERT_OFFSCREEN"
             ],
-            "truth_windows": blueprint_truth_windows(self.blueprint),
+            "truth_windows": truth_windows,
             "allowed_fact_ids": sorted(world.facts),
             "existing_prop_ids": sorted(world.props),
             "feedback": [],
