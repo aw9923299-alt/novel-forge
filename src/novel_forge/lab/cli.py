@@ -16,11 +16,11 @@ from .parsers import parse_corpus
 from .tracing import LabTracedPort
 
 
-def _provider(lab_dir: Path):
+def _provider(lab_dir: Path, max_requests: int | None = None):
     from novel_forge.v2.cli import _StageProviderClient
 
     # SECURITY: The V2 adapter receives only a Lab metadata sink, without a StoryStore.
-    return LabTracedPort(_StageProviderClient(None), lab_dir)
+    return LabTracedPort(_StageProviderClient(None), lab_dir, max_requests)
 
 
 def _csv(value: str) -> list[str]:
@@ -34,6 +34,13 @@ def _parse_options(parser, *, allow_start: bool = True):
     if allow_start:
         parser.add_argument("--start-chapter", type=int, default=1)
     parser.add_argument("--max-chapters", type=int, default=10)
+
+
+def _positive(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("必须是正整数")
+    return number
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -55,12 +62,18 @@ def _build_parser() -> argparse.ArgumentParser:
     domain.add_argument("--lab-dir", type=Path, required=True)
     domain.add_argument("--title")
     domain.add_argument("--forbidden-names", default="")
+    domain.add_argument(
+        "--max-requests", type=_positive, help="限制本次命令的 Provider 请求数"
+    )
 
     novel = commands.add_parser("distill-novel", help="蒸馏去标识场景骨架与节奏模板")
     _parse_options(novel)
     novel.add_argument("--genre", required=True)
     novel.add_argument("--lab-dir", type=Path, required=True)
     novel.add_argument("--forbidden-names", default="")
+    novel.add_argument(
+        "--max-requests", type=_positive, help="限制本次命令的 Provider 请求数"
+    )
 
     catalog = commands.add_parser("inspect-catalog", help="查看原生叙事技法目录")
     catalog.add_argument("--family")
@@ -94,7 +107,7 @@ def _run(args) -> int:
         print(f"{count} 章 → {output}")
     elif args.command == "distill-domain":
         chapters = parse_corpus(args.input_file, max_chapters=args.max_chapters)
-        graph = DomainDistiller(_provider(args.lab_dir)).distill(
+        graph = DomainDistiller(_provider(args.lab_dir, args.max_requests)).distill(
             chapters,
             args.domain,
             args.title or args.input_file.stem,
@@ -108,7 +121,7 @@ def _run(args) -> int:
             start_chapter=args.start_chapter,
             max_chapters=args.max_chapters,
         )
-        bundle = NovelDistiller(_provider(args.lab_dir)).distill(
+        bundle = NovelDistiller(_provider(args.lab_dir, args.max_requests)).distill(
             chapters,
             _csv(args.genre),
             args.lab_dir,

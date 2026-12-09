@@ -36,8 +36,14 @@ _LABEL_FIELDS = (
 )
 
 
+class LabRequestLimitError(RuntimeError):
+    pass
+
+
 class _LabTraceSink:
-    def __init__(self, lab_dir: Path):
+    def __init__(self, lab_dir: Path, max_requests: int | None):
+        self.max_requests = max_requests
+        self.request_count = 0
         self.run_id = f"lab-{uuid4().hex}"
         self.path = asset_path(lab_dir, "traces", f"{self.run_id}.jsonl")
 
@@ -55,6 +61,10 @@ class _LabTraceSink:
     ) -> None:
         if book_id != self.run_id:
             raise ValueError("provider trace targets a different lab run")
+        if span_id in {"intent", "retry_intent"}:
+            # INVARIANT: The V2 local adapter writes intent before starting each send.
+            self.check_request_limit()
+            self.request_count += 1
         row = {
             "run_id": self.run_id,
             "call_no": chapter_no,
@@ -91,11 +101,24 @@ class _LabTraceSink:
         with self.path.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write(canonical_json(row) + "\n")
 
+    def check_request_limit(self, attempts: int = 0) -> None:
+        if (
+            self.max_requests is not None
+            and max(self.request_count, attempts) >= self.max_requests
+        ):
+            raise LabRequestLimitError(
+                f"Lab request limit reached ({self.max_requests})"
+            )
+
 
 class LabTracedPort:
-    def __init__(self, port: LLMClient, lab_dir: Path):
+    def __init__(self, port: LLMClient, lab_dir: Path, max_requests: int | None = None):
+        if max_requests is not None and (
+            type(max_requests) is not int or max_requests < 1
+        ):
+            raise ValueError("max_requests must be a positive integer")
         self._port = port
-        self._sink = _LabTraceSink(lab_dir)
+        self._sink = _LabTraceSink(lab_dir, max_requests)
         self._call_no = 0
 
     def complete(
@@ -107,6 +130,7 @@ class LabTracedPort:
         json_mode: bool = False,
         stage: str = "",
     ) -> LLMResponse:
+        self._sink.check_request_limit(self._call_no)
         self._call_no += 1
         # COMPATIBILITY: The V2 book/chapter slots carry a lab run and call ordinal.
         with llm_trace_context(self._sink, self._sink.run_id, self._call_no) as trace:

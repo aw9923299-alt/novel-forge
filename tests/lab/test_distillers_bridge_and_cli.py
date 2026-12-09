@@ -4,6 +4,7 @@ import re
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.error import HTTPError
 
 import pytest
 
@@ -253,7 +254,7 @@ def test_all_six_cli_commands(tmp_path, capsys, monkeypatch):
             "lab_distill_novel": [_novel_reply()],
         }
     )
-    monkeypatch.setattr(cli, "_provider", lambda _lab_dir: fake)
+    monkeypatch.setattr(cli, "_provider", lambda _lab_dir, _max_requests: fake)
     assert (
         cli.main(
             [
@@ -528,3 +529,103 @@ def test_failed_native_cli_call_records_error_type_without_raw_response(
     assert failed["request_sent"] is None and failed["reconciliation_required"] is True
     assert "output_sha256" not in failed
     assert _NAME not in trace.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("failure", ["cleanliness", "temperature"])
+def test_native_max_requests_blocks_both_provider_retry_paths(
+    tmp_path,
+    mock_native_lab_http,
+    failure,
+):
+    source = _source(tmp_path)
+    target = tmp_path / "lab"
+    reply = (
+        _novel_reply(abstract_turn=f"{_NAME}辨认物证")
+        if failure == "cleanliness"
+        else HTTPError(
+            "https://api.deepseek.com/chat/completions",
+            400,
+            "bad request",
+            None,
+            io.BytesIO(b'{"error":{"param":"temperature","code":"unsupported_value"}}'),
+        )
+    )
+    requests = mock_native_lab_http([reply])
+    assert (
+        cli.main(
+            [
+                "distill-novel",
+                str(source),
+                "--genre",
+                "经营",
+                "--lab-dir",
+                str(target),
+                "--forbidden-names",
+                _NAME,
+                "--max-requests",
+                "1",
+            ]
+        )
+        == 1
+    )
+    assert len(requests) == 1 and not (target / "novels").exists()
+    (trace,) = (target / "traces").glob("*.jsonl")
+    spans = [row["span_id"] for row in _rows(trace)]
+    assert spans == (
+        ["intent", "call"]
+        if failure == "cleanliness"
+        else ["intent", "temperature_rejected", "call"]
+    )
+
+
+def test_native_max_requests_help_and_rejects_nonpositive_values(capsys):
+    for command, flags in (
+        ("distill-domain", ["--domain", "仓运"]),
+        ("distill-novel", ["--genre", "经营"]),
+    ):
+        with pytest.raises(SystemExit) as help_exit:
+            cli.main([command, "--help"])
+        assert help_exit.value.code == 0
+        assert "--max-requests" in capsys.readouterr().out
+        for bad in ("0", "-1"):
+            with pytest.raises(SystemExit) as invalid_exit:
+                cli.main(
+                    [
+                        command,
+                        "unused.txt",
+                        "--lab-dir",
+                        "unused",
+                        "--max-requests",
+                        bad,
+                        *flags,
+                    ]
+                )
+            assert invalid_exit.value.code == 2
+            assert "必须是正整数" in capsys.readouterr().err
+
+
+def test_native_max_requests_allows_one_clean_completion(
+    tmp_path, mock_native_lab_http
+):
+    source = _source(tmp_path)
+    target = tmp_path / "lab"
+    requests = mock_native_lab_http([_domain_reply()])
+    assert (
+        cli.main(
+            [
+                "distill-domain",
+                str(source),
+                "--lab-dir",
+                str(target),
+                "--domain",
+                "仓运",
+                "--max-requests",
+                "1",
+            ]
+        )
+        == 0
+    )
+    assert len(requests) == 1
+    (trace,) = (target / "traces").glob("*.jsonl")
+    assert [row["span_id"] for row in _rows(trace)] == ["intent", "call"]
+    assert len(query_domain_mechanisms(target, domain="仓运")) == 1
