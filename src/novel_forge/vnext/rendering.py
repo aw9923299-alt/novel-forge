@@ -441,7 +441,8 @@ class VolumeRenderer:
             writer = SceneRelayWriter(
                 self.v2, writer_port, _WriterContext(writer_store, style_anchor_path)
             )
-            polisher = ProsePolisher(writer_store, writer_port)
+            # INVARIANT: V2 binds Provider traces to the canonical store by object identity.
+            polisher = ProsePolisher(self.v2, writer_port)
             drafts, prose, issues = self._audit_and_polish(
                 chapter, plan, previous, writer, auditor, polisher, mask
             )

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from novel_forge.v2.llm_port import FakeLLMClient
+from novel_forge.v2.llm_port import FakeLLMClient, _active_trace
 from novel_forge.v2.storage import InMemoryStoryStore
 from novel_forge.vnext import (
     BackPatchEngine,
@@ -22,6 +22,7 @@ def _render(tmp_path, blueprint, ast, base, fake):
             for number in range(2, count + 1)
         )
     store, story = InMemoryVNextStore(), InMemoryStoryStore(tmp_path)
+    fake.bound_store = story
     store.save_volume_compilation(
         ast, WorldReplayEngine.replay_volume(base, ast, blueprint)
     )
@@ -56,7 +57,13 @@ def test_chapter_two_writer_blinds_authority_and_paraphrases_but_auditor_retains
         "掌心贴上炉壁。",
         "灯芯在风中摇晃。",
     ]
-    client = FakeLLMClient(
+
+    class StoreBoundClient(FakeLLMClient):
+        def complete(self, system, user, **options):
+            assert _active_trace.get().store is self.bound_store
+            return super().complete(system, user, **options)
+
+    client = StoreBoundClient(
         responses_by_stage={
             "scene_writing": lines,
             "prose_polishing": lines,
