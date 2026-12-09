@@ -18,6 +18,7 @@ from .director_gate import (
     import_manual_chapter_edit,
     lock_chapters,
 )
+from .lab_bridge import load_lab_advisory
 from .storage import PostgresVNextStore
 from .volume_compiler import VolumeCompiler
 
@@ -58,6 +59,13 @@ def make_parser() -> argparse.ArgumentParser:
     parsed["compile-volume"].add_argument("--branches", type=_positive, default=3)
     parsed["compile-volume"].add_argument("--skip-pass2", action="store_true")
     parsed["compile-volume"].add_argument("--review-dir", type=Path)
+    parsed["compile-volume"].add_argument("--lab-dir", type=Path)
+    parsed["compile-volume"].add_argument("--domain")
+    parsed["compile-volume"].add_argument("--genre")
+    parsed["compile-volume"].add_argument(
+        "--lab-tags",
+        type=lambda value: [tag.strip() for tag in value.split(",") if tag.strip()],
+    )
     parsed["import-edit"].add_argument("--chapter", type=_positive, required=True)
     parsed["import-edit"].add_argument("--file", type=Path, required=True)
     lock_targets = parsed["lock"].add_mutually_exclusive_group()
@@ -94,11 +102,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         compiler = VolumeCompiler(vnext, v2, llm, blueprint, args.workspace)
         if args.command == "compile-volume":
+            advisory = (
+                load_lab_advisory(
+                    args.lab_dir,
+                    domain=args.domain,
+                    genre=args.genre,
+                    tags=args.lab_tags,
+                )
+                if args.lab_dir is not None
+                else None
+            )
             result = compiler.compile_volume(
                 args.volume,
                 branches=args.branches,
                 run_pass2=not args.skip_pass2,
                 review_dir=args.review_dir,
+                lab_advisory=advisory,
             )
             print(result.review_path)
         elif args.command == "render":

@@ -33,6 +33,15 @@ def blueprint_truth_windows(
 
 def bootstrap_world_from_blueprint(blueprint: "BookBlueprint") -> WorldState:
     facets = blueprint.initial_genre_facets
+    numeric_owners = (
+        {
+            entry.entity_id
+            for entry in facets.progression.values()
+            if "numeric_resources" in entry.model_fields_set
+        }
+        if facets is not None
+        else set()
+    )
     actors = {}
     resources = {}
     relations = {}
@@ -44,7 +53,7 @@ def bootstrap_world_from_blueprint(blueprint: "BookBlueprint") -> WorldState:
             name=character.name,
             location=character.initial_location,
         )
-        if character.initial_resources:
+        if character.char_id not in numeric_owners and character.initial_resources:
             resources[character.char_id] = dict(Counter(character.initial_resources))
         relations.update(
             {

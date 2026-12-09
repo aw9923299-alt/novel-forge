@@ -90,6 +90,18 @@ def _review_lines(
         else (
             f"- 重放 **{'通过' if replay.is_clean else '拦截'}** · {len(replay.violations)} 项违规 · {replay.elapsed_ms:.2f} ms"
         ),
+    ]
+    advisory = ast.roadmap.get("lab_advisory")
+    if isinstance(advisory, dict):
+        mechanisms = ", ".join(advisory.get("mechanism_ids", []))
+        templates = ", ".join(advisory.get("template_ids", []))
+        genre = ", ".join(advisory.get("genre_tags", []))
+        lines.append(
+            f"- 平面 A 参考 · SHA-256 {_cell(advisory.get('advisory_sha256'))} "
+            f"· 领域 {_cell(advisory.get('domain'))} · 题材 {_cell(genre)} "
+            f"· 机制 {_cell(mechanisms)} · 模板 {_cell(templates)}"
+        )
+    lines += [
         "",
         "## 2. 全卷节奏模式与生命周期",
         "",

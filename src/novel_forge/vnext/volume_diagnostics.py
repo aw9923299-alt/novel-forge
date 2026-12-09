@@ -12,7 +12,12 @@ from uuid import uuid4
 from novel_forge.v2.models import CLOSURE_MODES
 from pydantic import Field, ValidationError
 
-from .back_patcher import EDITABLE_LIFECYCLES, BackPatchEngine, ChapterReconciler
+from .back_patcher import (
+    EDITABLE_LIFECYCLES,
+    BackPatchEngine,
+    ChapterReconciler,
+    chapter_clue_placements,
+)
 from .blueprint_bridge import blueprint_truth_windows
 from .prompting import DEFAULT_PROMPTS, event_contract
 from .models import (
@@ -20,6 +25,7 @@ from .models import (
     BackPatchDirective,
     BackPatchForeshadowingEdge,
     Contract,
+    PayoffBinding,
     VolumeAST,
     WorldEvent,
     WorldState,
@@ -86,6 +92,7 @@ class Pass2CompilationResult(Contract):
     batch_reports: list[BackPatchBatchReport] = Field(default_factory=list)
     call_receipts: list[Pass2CallReceipt] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    payoff_bindings_applied: list[PayoffBinding] = Field(default_factory=list)
     rounds_completed: int = 0
 
 
@@ -126,7 +133,7 @@ class VolumeDiagnosticScanner:
         known_props = set(base_state.props)
         for chapter in volume_ast.chapters:
             number = chapter.chapter_no
-            setups = {identity: None for identity in chapter.setup_ids_planted}
+            setups = chapter_clue_placements(chapter)
             chapter_props = set()
             noted_props = set()
             events = chapter.ordered_events()
@@ -145,10 +152,6 @@ class VolumeDiagnosticScanner:
                     )
                 )
             for event in events:
-                if event.op == "PLANT_LATENT_CLUE":
-                    clue = event.payload.get("clue_id")
-                    if isinstance(clue, str) and clue:
-                        setups[clue] = event.scene_no
                 refs = _prop_refs(event)
                 if chapter.chapter_mode in CLOSURE_MODES:
                     planted = event.payload.get("prop_id")
@@ -205,7 +208,7 @@ class VolumeDiagnosticScanner:
                         scene_no=scene_no,
                         entity_id=identity,
                         detail=f"线索 {identity} 在本卷卷末前没有后续回收。",
-                        suggestion="连接到后续回收章，或为有意跨卷的长线使用 longline: ID。",
+                        suggestion="用 payoff_bindings 连接到后续可变章。有意跨卷的长线使用 longline: ID。",
                     )
                 )
         items.extend(VolumeDiagnosticScanner._pacing(volume_ast))
@@ -268,6 +271,7 @@ class VolumeDiagnosticScanner:
 
 class _DirectiveEnvelope(Contract):
     directives: list[BackPatchDirective]
+    payoff_bindings: list[PayoffBinding] = Field(default_factory=list)
 
 
 class _PatchDirectionError(ValueError):
@@ -328,7 +332,7 @@ def _hoist_setup_ids(directive):
     }
 
 
-def _parse_directives(text: str) -> list[BackPatchDirective]:
+def _parse_patch_envelope(text: str) -> _DirectiveEnvelope:
     raw = loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_constant)
     if isinstance(raw, dict) and isinstance(raw.get("directives"), list):
         raw["directives"] = [_hoist_setup_ids(item) for item in raw["directives"]]
@@ -349,7 +353,11 @@ def _parse_directives(text: str) -> list[BackPatchDirective]:
         raise _PatchDirectionError(
             "target_chapter 必须严格小于 origin_chapter：" + "、".join(invalid)
         )
-    return envelope.directives
+    return envelope
+
+
+def _parse_directives(text: str) -> list[BackPatchDirective]:
+    return _parse_patch_envelope(text).directives
 
 
 def _sha(text: str) -> str:
@@ -380,7 +388,8 @@ class ForeshadowingCompiler:
             raise ValueError("max_rounds must be nonnegative")
         ast = volume_ast
         diagnostics = self.scanner.scan(ast, base_state)
-        reports, receipts, warnings = [], [], []
+        reports, receipts, warnings, bindings_applied = [], [], [], []
+        rounds_completed = 0
         retry_available = True
         system, template = None, None
         for round_no in range(1, min(max_rounds, 2) + 1):
@@ -397,7 +406,7 @@ class ForeshadowingCompiler:
                 )
             user = self._render(template, ast, diagnostics, blueprint)
             user += "\n\n" + event_contract(self.prompts_dir)
-            directives, receipt, error = self._request(ast, round_no, system, user)
+            envelope, receipt, error = self._request(ast, round_no, system, user)
             receipts.append(receipt)
             if receipt.validation == "INVALID" and retry_available:
                 retry_available = False
@@ -405,20 +414,29 @@ class ForeshadowingCompiler:
                     user
                     + f"\n上一响应未通过 JSON 校验（{error}）。仅重新输出合规 JSON。"
                 )
-                directives, receipt, error = self._request(
-                    ast, round_no, system, repair
-                )
+                envelope, receipt, error = self._request(ast, round_no, system, repair)
                 receipts.append(receipt)
-            if directives is None:
+            if envelope is None:
                 warnings.append(f"第 {round_no} 轮跳过补丁：{error}")
                 break
-            if not directives:
+            if not (envelope.directives or envelope.payoff_bindings):
                 break
-            ast, batch = self.engine.apply_directives(
-                ast, base_state, directives, blueprint, reconciler
-            )
-            reports.append(batch)
-            if not batch.applied_count:
+            rounds_completed += 1
+            applied_count = 0
+            if envelope.directives:
+                ast, batch = self.engine.apply_directives(
+                    ast, base_state, envelope.directives, blueprint, reconciler
+                )
+                reports.append(batch)
+                applied_count = batch.applied_count
+            if envelope.payoff_bindings:
+                ast, applied, rejected = self.engine.apply_payoff_bindings(
+                    ast, base_state, envelope.payoff_bindings, blueprint
+                )
+                bindings_applied.extend(applied)
+                warnings.extend(rejected)
+                applied_count += len(applied)
+            if not applied_count:
                 break
             diagnostics = self.scanner.scan(ast, base_state)
         return Pass2CompilationResult(
@@ -427,7 +445,8 @@ class ForeshadowingCompiler:
             batch_reports=reports,
             call_receipts=receipts,
             warnings=warnings,
-            rounds_completed=len(reports),
+            payoff_bindings_applied=bindings_applied,
+            rounds_completed=rounds_completed,
         )
 
     def _request(self, ast: VolumeAST, round_no: int, system: str, user: str):
@@ -458,7 +477,7 @@ class ForeshadowingCompiler:
             completion_tokens=response.completion_tokens,
         )
         try:
-            directives = _parse_directives(response.text)
+            envelope = _parse_patch_envelope(response.text)
         except ValidationError as error:
             entries = error.errors(
                 include_url=False, include_context=False, include_input=False
@@ -472,7 +491,7 @@ class ForeshadowingCompiler:
         except (ValueError, RecursionError):
             return None, receipt, "JSON 结构无效"
         receipt.validation = "VALID"
-        return directives, receipt, ""
+        return envelope, receipt, ""
 
     @staticmethod
     def _render(template, ast, diagnostics, blueprint) -> str:
@@ -496,7 +515,7 @@ class ForeshadowingCompiler:
                     "title": chapter.title[:100],
                     "goal": chapter.goal[:160],
                     "mode": chapter.chapter_mode,
-                    "setups": chapter.setup_ids_planted,
+                    "setups": list(chapter_clue_placements(chapter)),
                     "payoffs": chapter.payoff_ids_resolved,
                     "scenes": [
                         {

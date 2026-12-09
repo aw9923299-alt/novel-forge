@@ -385,6 +385,15 @@ def test_covert_turn_executes_once_as_unscoped_event_and_reaches_the_writer(
         )
         for number in range(1, 4)
     ]
+    chapters[1].events.append(
+        clock.model_copy(
+            update={
+                "event_id": "copied-daemon-clock",
+                "origin": "OFF_SCREEN_DAEMON",
+                "observable_tell": "拴船桩下留着新麻屑",
+            }
+        )
+    )
     fake = FakeLLMClient(
         responses_by_stage={
             "vnext_pass1_chapter_ir": list(map(_json, chapters)),
@@ -426,6 +435,8 @@ def test_covert_turn_executes_once_as_unscoped_event_and_reaches_the_writer(
         None,
     )
     assert final.clock.elapsed_days == world.clock.elapsed_days + 1
+    assert ast.chapters[1].events == []
+    assert len([call for call in fake.calls if call[-1] == "vnext_pass1_chapter_ir"]) == 3
     assert director.pending_daemon_moves == []
     assert len([call for call in fake.calls if call[-1] == "vnext_daemon"]) == 1
     assert (

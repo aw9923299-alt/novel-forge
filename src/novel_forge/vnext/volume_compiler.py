@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from itertools import groupby
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import ValidationInfo, model_validator
 
 from novel_forge.v2.llm_port import LLMClient, llm_trace_context
 from novel_forge.v2.models import BookBlueprint
@@ -23,6 +23,7 @@ from .daemon_runtime import (
     normalized_daemon_events,
 )
 from .director_gate import export_director_review
+from .lab_bridge import LabAdvisoryContext, render_pass0_advisory, render_pass1_advisory
 from .lowering import chapter_ir_to_v2_plan_and_skeleton
 from .memory_wakeup import GraphWakeupEngine
 from .models import (
@@ -77,10 +78,39 @@ class _Selection(Contract):
     reason: str
 
 
+def _offscreen_signature(event: WorldEvent) -> str:
+    # INVARIANT: The host allocates ID and order. All other fields must match.
+    return canonical_sha256(
+        event.model_dump(mode="json", exclude={"event_id", "seq_in_chapter"})
+    )
+
+
+def _drop_offscreen_echoes(events: list, due_events: list[WorldEvent]) -> list:
+    admitted = {event.event_id: _offscreen_signature(event) for event in due_events}
+    signatures = tuple(admitted.values())
+    retained = []
+    for raw in events:
+        if not isinstance(raw, dict) or raw.get("origin") != "OFF_SCREEN_DAEMON":
+            retained.append(raw)
+            continue
+        event = WorldEvent.model_validate(normalize_event_payload(raw))
+        signature = _offscreen_signature(event)
+        if event.event_id in admitted:
+            matches = signature == admitted[event.event_id]
+        else:
+            matches = signatures.count(signature) == 1
+        if not matches:
+            raise ValueError(
+                f"off-screen event {event.event_id} does not match an admitted daemon event; "
+                "omit off-screen events from generated chapter output"
+            )
+    return retained
+
+
 class _GeneratedChapter(ChapterIR):
     @model_validator(mode="before")
     @classmethod
-    def _normalize_event_output(cls, value):
+    def _normalize_event_output(cls, value, info: ValidationInfo):
         if not isinstance(value, dict):
             return value
         scenes = value.get("scenes")
@@ -111,6 +141,10 @@ class _GeneratedChapter(ChapterIR):
                     update={"scene_no": scope}
                 )
         value = {**value, "scenes": normalized_scenes}
+        due_events = (info.context or {}).get("due_events", [])
+        for field in ("events", "offscreen_events"):
+            if isinstance(events := value.get(field), list):
+                value[field] = _drop_offscreen_echoes(events, due_events)
         flat = value.get("events")
         if not isinstance(flat, list):
             return value
@@ -202,7 +236,16 @@ def _no_forbidden_truths(text: str, blueprint: BookBlueprint, chapter_no: int) -
 def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> ChapterIR:
     if chapter.offscreen_events:
         raise ValueError("only admitted daemon moves can supply offscreen_events")
-    if any(event.origin != "ON_SCREEN" for event in chapter.ordered_events()):
+    admitted_signatures = {_offscreen_signature(event) for event in due_events}
+    if any(
+        event.origin != "ON_SCREEN"
+        or (
+            admitted_signatures
+            and _offscreen_signature(event.model_copy(update={"origin": "OFF_SCREEN_DAEMON"}))
+            in admitted_signatures
+        )
+        for event in chapter.ordered_events()
+    ):
         raise ValueError(
             "chapter generation cannot emit admitted off-screen or back patch events"
         )
@@ -261,6 +304,7 @@ class VolumeCompiler:
         daemons: Iterable[DaemonProfile] | None = None,
         *,
         dormant_threshold: int = 5,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> None:
         self.vnext_store, self.v2_store, self.llm_port = vnext_store, v2_store, llm_port
         self.blueprint = blueprint.model_copy(deep=True)
@@ -283,6 +327,9 @@ class VolumeCompiler:
         if len({daemon.daemon_id for daemon in self.daemons}) != len(self.daemons):
             raise ValueError("daemon profiles must have unique identities")
         self.dormant_threshold = dormant_threshold
+        self.lab_advisory = (
+            lab_advisory.model_copy(deep=True) if lab_advisory is not None else None
+        )
         self.replayer = WorldReplayEngine()
         self.blueprint_sha256 = canonical_sha256(self.blueprint.model_dump(mode="json"))
         self._renderer = VolumeRenderer(
@@ -309,6 +356,8 @@ class VolumeCompiler:
         chapter_end: int,
         base_state: WorldState,
         branches: int = 3,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> VolumeRoadmap:
         self._check_base(base_state, chapter_start)
         if chapter_end < chapter_start:
@@ -327,6 +376,8 @@ class VolumeCompiler:
             "truth_windows": blueprint_truth_windows(self.blueprint),
             "state": self._state_summary(base_state, chapter_start),
         }
+        advisory = lab_advisory or self.lab_advisory
+        guidance = render_pass0_advisory(advisory) if advisory is not None else ""
         directions = ("因果与代价", "期待兑现与反转", "关系与信息差")
         candidates = []
         for index in range(max(branches, 1)):
@@ -338,6 +389,7 @@ class VolumeCompiler:
                     "branch": index,
                     "strategy": directions[index % len(directions)],
                 },
+                lab_advisory=guidance,
             )
             response = port.complete(
                 system,
@@ -384,6 +436,7 @@ class VolumeCompiler:
                 ],
                 "truth_windows": envelope["truth_windows"],
             },
+            lab_advisory=guidance,
         )
         response = port.complete(
             system, user, temperature=0.25, json_mode=True, stage="vnext_pass0_select"
@@ -420,6 +473,21 @@ class VolumeCompiler:
         ]
         return view
 
+    def _chapter_entry_summary(self, state: WorldState, chapter_no: int) -> dict:
+        view = self._state_summary(state, chapter_no)
+        for prop_id, prop in state.props.items():
+            holder = state.actors.get(prop.holder_id)
+            view["props"][prop_id].update(
+                transfer_source=(
+                    {"from_holder_id": prop.holder_id}
+                    if prop.holder_id is not None
+                    else {"from_location": prop.location}
+                ),
+                effective_location=holder.location if holder is not None else prop.location,
+                effective_region=holder.region if holder is not None else prop.region,
+            )
+        return view
+
     def run_pass1_forward_ir(
         self,
         volume_no: int,
@@ -427,6 +495,8 @@ class VolumeCompiler:
         base_state: WorldState,
         director_state: DirectorState | None = None,
         max_chapter_retries: int = 2,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> tuple[VolumeAST, WorldState, DirectorState]:
         self._check_base(base_state, roadmap.chapter_start)
         if roadmap.volume_no != volume_no or max_chapter_retries < 0:
@@ -452,6 +522,10 @@ class VolumeCompiler:
                 "blueprint_sha256": self.blueprint_sha256,
             },
         )
+        advisory = lab_advisory or self.lab_advisory
+        guidance = render_pass1_advisory(advisory) if advisory is not None else ""
+        if advisory is not None:
+            ast.roadmap["lab_advisory"] = advisory.audit_summary()
         pending_audit.save_volume_compilation(ast)
         history = _VolumeHistory(self.vnext_store)
         wakeup = GraphWakeupEngine(history, dormant_threshold=self.dormant_threshold)
@@ -477,6 +551,7 @@ class VolumeCompiler:
                 wakeup,
                 port,
                 max_chapter_retries,
+                lab_advisory=guidance,
             )
             ast.chapters.append(chapter)
             world = next_world
@@ -542,6 +617,8 @@ class VolumeCompiler:
         wakeup,
         port,
         max_retries,
+        *,
+        lab_advisory: str = "",
     ):
         number = beat.chapter_no
         anchors = set(beat.target_entities)
@@ -563,15 +640,30 @@ class VolumeCompiler:
             if proposal.visibility == "COVERT_OFFSCREEN"
             for event in normalized_daemon_events(proposal)
         ]
+        truth_windows = blueprint_truth_windows(self.blueprint)
+        # INVARIANT: Admitted unscoped events run before the first scene. Project
+        # their effects on a copy for planning; the authoritative replay still starts at world.
+        entry_world = world.model_copy(deep=True) if due_events else world
+        for event in due_events:
+            if issues := self.replayer.apply_event(entry_world, event, truth_windows):
+                raise ChapterCompilationError(
+                    f"第 {number} 章的已排期离屏事件未通过重放："
+                    f"{[issue.model_dump(mode='json') for issue in issues]}"
+                )
         existing_event_ids = {
             event.event_id for prior in ast.chapters for event in prior.ordered_events()
         }
         context = {
             "beat": beat.model_dump(mode="json"),
-            "world": self._state_summary(world, number),
+            "existing_clue_ids": sorted(
+                set(entry_world.latent_clues).union(
+                    clue_id for prior in ast.chapters for clue_id in prior.setup_ids_planted
+                )
+            ),
+            "world": self._chapter_entry_summary(entry_world, number),
             "last_actor_region_visits": {
                 actor: visit.model_dump(mode="json")
-                for actor, visit in sorted(world.actor_region_visits.items())
+                for actor, visit in sorted(entry_world.actor_region_visits.items())
             },
             "wakeup_candidates": [
                 candidate.model_dump(mode="json") for candidate in candidates
@@ -587,14 +679,18 @@ class VolumeCompiler:
                 for proposal in upcoming
                 if proposal.visibility != "COVERT_OFFSCREEN"
             ],
-            "truth_windows": blueprint_truth_windows(self.blueprint),
+            "truth_windows": truth_windows,
             "allowed_fact_ids": sorted(world.facts),
             "existing_prop_ids": sorted(world.props),
             "feedback": [],
         }
         for _ in range(max_retries + 1):
             system, user = render_prompt(
-                self.prompts_dir, "pass1_chapter_ir", context, events=True
+                self.prompts_dir,
+                "pass1_chapter_ir",
+                context,
+                events=True,
+                lab_advisory=lab_advisory,
             )
             response = port.complete(
                 system,
@@ -604,7 +700,9 @@ class VolumeCompiler:
                 stage="vnext_pass1_chapter_ir",
             )
             try:
-                chapter = parse_output(response.text, _GeneratedChapter)
+                chapter = parse_output(
+                    response.text, _GeneratedChapter, context={"due_events": due_events}
+                )
                 if (
                     chapter.chapter_no != number
                     or chapter.lifecycle != "DRAFT_IR"
@@ -720,6 +818,8 @@ class VolumeCompiler:
         branches: int = 3,
         run_pass2: bool = True,
         review_dir: Path | None = None,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> VolumeCompileSummary:
         volume = next(
             (item for item in self.blueprint.volumes if item.volume_no == volume_no),
@@ -732,8 +832,15 @@ class VolumeCompiler:
         if not volume.chapter_start <= start <= end <= volume.chapter_end:
             raise ValueError("chapter range lies outside the frozen volume")
         base = self._base_before(volume_no, start)
-        roadmap = self.run_pass0_lookahead(volume_no, start, end, base, branches)
-        ast, _, director = self.run_pass1_forward_ir(volume_no, roadmap, base)
+        advisory = lab_advisory or self.lab_advisory
+        if advisory is not None:
+            advisory = LabAdvisoryContext.model_validate(advisory.model_dump())
+        roadmap = self.run_pass0_lookahead(
+            volume_no, start, end, base, branches, lab_advisory=advisory
+        )
+        ast, _, director = self.run_pass1_forward_ir(
+            volume_no, roadmap, base, lab_advisory=advisory
+        )
         pass2 = None
         if run_pass2:
             port = self._port(

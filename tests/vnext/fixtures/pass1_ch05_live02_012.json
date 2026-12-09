@@ -1,0 +1,203 @@
+{
+  "chapter_no": 5,
+  "title": "残炉崩毁",
+  "goal": "沈砚在周烈抢先销毁旧称重木牌后，押上全部灵石设局取证，当众揭穿周烈掺假私吞精矿。",
+  "chapter_mode": "reversal",
+  "ending_hook": "七号残炉崩毁，老杂役被迫离宗；沈砚手握证据，周烈被矿务带走，但陆清河已盯上回炼法。",
+  "scenes": [
+    {
+      "scene_no": 1,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02", "CHAR-03"],
+      "region": "外门灰炉坊",
+      "location": "灰炉坊渣堆旁存柜前",
+      "goal": "沈砚当众要求周烈交出旧称重木牌，核对账册夹页称重记录。",
+      "obstacle": "周烈抢先一步将木牌投入炉火销毁，并反咬沈砚私盗赤砂精矿。",
+      "turn": "木牌被毁，但沈砚发现账册夹页称重栏“叁”字旁多出一道新刮痕，墨迹被刮薄，露出底下略深的旧笔锋。",
+      "entry_physical_state": "沈砚站在存柜前，手中握着旧炉灰账册，铜火尺别在腰间；周烈挡在存柜前，脚边散落细碎杂砂；陆清河站在账房门口，手持废炉核销印。",
+      "physical_blocking": "沈砚翻开账册夹页，手指点着“叁”字旁的刮痕；周烈一把夺过木牌，转身投入身后炉火；陆清河上前一步，用核销印压住账册封皮。",
+      "key_dialogue_beats": [
+        "沈砚：“周执事，这页称重抄页上的‘叁’字被人刮过，底下旧笔锋和木牌上刻的斤两对不上。”",
+        "周烈：“木牌已毁，你私盗精矿的事却赖不掉——这存柜底下的杂砂就是证据！”",
+        "陆清河：“都住手。账册封皮有核销印，先封存账册，再查存柜。”"
+      ],
+      "exit_physical_state": "木牌在炉火中烧成焦炭；账册被陆清河用核销印压住封存；沈砚退后一步，手按在铜火尺上。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S1-BURN-BOARD",
+          "chapter_no": 5,
+          "seq_in_chapter": 2,
+          "origin": "ON_SCREEN",
+          "op": "TRANSFER_PROP",
+          "actor_id": "CHAR-02",
+          "payload": {
+            "prop_id": "PROP-03",
+            "from_holder_id": "CHAR-02",
+            "to_location": "灰炉坊渣堆旁存柜前炉火中"
+          },
+          "observable_tell": "周烈将旧称重木牌投入炉火，木牌边缘焦黑卷曲。"
+        },
+        {
+          "event_id": "EV-CH5-S1-SCRAPE-SEEN",
+          "chapter_no": 5,
+          "seq_in_chapter": 3,
+          "origin": "ON_SCREEN",
+          "op": "PLANT_LATENT_CLUE",
+          "actor_id": "CHAR-01",
+          "payload": {
+            "clue_id": "CHAR-02-C05-WEIGH-SCRAPE",
+            "surface_desc": "账册夹页称重栏“叁”字旁多出一道新刮痕，墨迹被刮薄，露出底下略深的旧笔锋",
+            "location": "灰炉坊渣堆旁存柜前",
+            "holder_id": "CHAR-01",
+            "fact_id": "TRUTH-01"
+          },
+          "observable_tell": "沈砚手指划过“叁”字旁的刮痕，墨屑沾在指腹。"
+        },
+        {
+          "event_id": "EV-CH5-S1-SEIZE-LEDGER",
+          "chapter_no": 5,
+          "seq_in_chapter": 4,
+          "origin": "ON_SCREEN",
+          "op": "TRANSFER_PROP",
+          "actor_id": "CHAR-03",
+          "payload": {
+            "prop_id": "PROP-02",
+            "from_holder_id": "CHAR-01",
+            "to_holder_id": "CHAR-03"
+          },
+          "observable_tell": "陆清河用废炉核销印压住账册封皮，将账册拢到自己手边。"
+        }
+      ]
+    },
+    {
+      "scene_no": 2,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02", "CHAR-03"],
+      "region": "外门灰炉坊",
+      "location": "灰炉坊账房内",
+      "goal": "沈砚押上全部灵石，要求当众复称存柜底层杂砂与精矿，并比对朱砂拓样与火漆暗记。",
+      "obstacle": "周烈声称杂砂是沈砚私盗精矿后筛落的残渣，拒绝复称；陆清河态度暧昧，想独吞查验权。",
+      "turn": "沈砚指出存柜底层杂砂颗粒比精矿粗且发暗，混着未筛净炉渣，与精矿筛落残渣不符；陆清河同意当众复称。",
+      "entry_physical_state": "沈砚站在账房案前，将一袋灵石拍在案上；周烈站在存柜旁，脚边是杂砂堆；陆清河坐在案后，账册和核销印在面前。",
+      "physical_blocking": "沈砚解开灵石袋，倒出灵石堆在案上；周烈抓起一把杂砂伸到陆清河面前；陆清河翻开账册，手指点在称重栏，又拿起朱砂拓样比照火漆暗记。",
+      "key_dialogue_beats": [
+        "沈砚：“这杂砂颗粒粗、发暗，还混着炉渣，精矿筛落不会是这样——请当众复称。”",
+        "周烈：“你一个看炉杂役，哪来这么多灵石？分明是私盗精矿换来的！”",
+        "陆清河：“复称可以。但若称出来对不上，沈砚，你的灵石和差事都得留下。”"
+      ],
+      "exit_physical_state": "灵石堆在案上作为复称保证金；杂砂被装进称盘；陆清河手持朱砂拓样与火漆暗记比对，眉头紧锁。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S2-STAKE-STONES",
+          "chapter_no": 5,
+          "seq_in_chapter": 5,
+          "origin": "ON_SCREEN",
+          "op": "MUTATE_RESOURCE",
+          "actor_id": "CHAR-01",
+          "payload": {
+            "owner_id": "CHAR-01",
+            "resource_key": "下品灵石",
+            "delta": -55
+          },
+          "observable_tell": "沈砚将整袋下品灵石倒在案上，袋底翻出。"
+        },
+        {
+          "event_id": "EV-CH5-S2-COMPARE-SEAL",
+          "chapter_no": 5,
+          "seq_in_chapter": 6,
+          "origin": "ON_SCREEN",
+          "op": "SET_BELIEF",
+          "actor_id": "CHAR-03",
+          "payload": {
+            "holder_id": "CHAR-03",
+            "fact_id": "TRUTH-01",
+            "stance": "SUSPECTED",
+            "confidence": 0.8,
+            "believed_content": "朱砂拓样上暗记的缺笔和断口斜度与废炉核销印的印文对得上，周烈的火漆暗记与核销印同源。"
+          },
+          "observable_tell": "陆清河将朱砂拓样凑近火漆暗记，指尖沿着缺笔断口比划。"
+        }
+      ]
+    },
+    {
+      "scene_no": 3,
+      "pov_char_id": "CHAR-01",
+      "cast_ids": ["CHAR-01", "CHAR-02", "CHAR-03"],
+      "region": "外门灰炉坊",
+      "location": "七号残炉旁",
+      "goal": "沈砚用铜火尺测存柜杂砂含晶，证明杂砂是精矿掺假筛落物，而非私盗残渣。",
+      "obstacle": "七号残炉突然崩毁，炉壁塌落砸伤老杂役，现场混乱；周烈趁机想抢走杂砂样本。",
+      "turn": "铜火尺读数显示杂砂含晶远低于精矿，与周烈声称的“私盗精矿残渣”不符；崩炉后老杂役被抬走，周烈被矿务带走，但证据保住。",
+      "entry_physical_state": "沈砚蹲在七号残炉旁，铜火尺贴在一小堆杂砂上；周烈站在三步外，盯着杂砂；陆清河站在炉口另一侧，手持账册。",
+      "physical_blocking": "沈砚将铜火尺插入杂砂堆，读数浮现；周烈上前一步想踢散砂堆；炉壁突然崩落，老杂役被压在碎砖下；沈砚扑过去拖出老杂役，铜火尺仍握在手中。",
+      "key_dialogue_beats": [
+        "沈砚：“铜火尺读数——杂砂含晶不到精矿三成，这是掺假筛落的粗砂，不是私盗精矿的残渣。”",
+        "周烈：“你胡说！这尺子早该扔了——”",
+        "陆清河：“炉塌了！先救人！周执事，你站住别动，矿务的人马上到。”"
+      ],
+      "exit_physical_state": "老杂役被抬离，七号残炉塌了半边；周烈被矿务杂役架住双臂；沈砚握着铜火尺和杂砂样本，站在废墟旁。",
+      "events": [
+        {
+          "event_id": "EV-CH5-S3-FURNACE-COLLAPSE",
+          "chapter_no": 5,
+          "seq_in_chapter": 7,
+          "origin": "ON_SCREEN",
+          "op": "PLANT_LATENT_CLUE",
+          "actor_id": "CHAR-01",
+          "payload": {
+            "clue_id": "LAB-V32-CLAY-NOTCH",
+            "surface_desc": "七号残炉炉膛内壁靠近炉口处，有一枚向里斜收的浅缺口，边缘光滑，像是被什么硬物从外向内顶出来的。",
+            "location": "七号残炉炉膛内壁",
+            "holder_id": "CHAR-01",
+            "fact_id": null
+          },
+          "observable_tell": "炉壁塌落处露出内壁一枚向里斜收的浅缺口，边缘光滑。"
+        },
+        {
+          "event_id": "EV-CH5-S3-EVIDENCE-KEPT",
+          "chapter_no": 5,
+          "seq_in_chapter": 8,
+          "origin": "ON_SCREEN",
+          "op": "TRANSFER_PROP",
+          "actor_id": "CHAR-01",
+          "payload": {
+            "prop_id": "PROP-03",
+            "from_location": "灰炉坊渣堆旁存柜前炉火中",
+            "to_holder_id": "CHAR-01"
+          },
+          "observable_tell": "沈砚从炉火余烬中夹出烧剩的木牌残片，焦黑但刻痕可辨。"
+        },
+        {
+          "event_id": "EV-CH5-S3-ARREST-ZHOU",
+          "chapter_no": 5,
+          "seq_in_chapter": 9,
+          "origin": "ON_SCREEN",
+          "op": "ACTOR_STATUS",
+          "actor_id": "CHAR-02",
+          "payload": {
+            "status": "CAPTURED"
+          },
+          "observable_tell": "矿务杂役架住周烈双臂，将他带离灰炉坊。"
+        },
+        {
+          "event_id": "EV-CH5-S3-OLD-MAN-LEAVES",
+          "chapter_no": 5,
+          "seq_in_chapter": 10,
+          "origin": "ON_SCREEN",
+          "op": "MOVE_ACTOR",
+          "actor_id": "CHAR-03",
+          "payload": {
+            "actor_id": "CHAR-03",
+            "location": "灰炉坊外",
+            "region": "外门灰炉坊"
+          },
+          "observable_tell": "陆清河扶着受伤的老杂役，慢慢走出灰炉坊大门。"
+        }
+      ]
+    }
+  ],
+  "events": [],
+  "setup_ids_planted": [],
+  "payoff_ids_resolved": ["TRUTH-01"],
+  "tactics_tags": ["当众复称", "押金设局", "火候测晶", "证据保全"]
+}

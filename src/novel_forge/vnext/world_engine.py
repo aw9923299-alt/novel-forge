@@ -155,9 +155,17 @@ def _transfer_prop(state: WorldState, event: WorldEvent, scene: SceneIR | None) 
     prop = state.props.get(prop_id)
     source = event.payload.get("from_holder_id"), event.payload.get("from_location")
     target = event.payload.get("to_holder_id"), event.payload.get("to_location")
-    if prop is None or (prop.holder_id, prop.location) != source:
+    if prop is None:
+        raise _RejectedEvent("PROP_OWNERSHIP_CONFLICT", f"unknown prop {prop_id}")
+    if (prop.holder_id, prop.location) != source:
+        actual_source = (
+            f"from_holder_id={prop.holder_id!r}"
+            if prop.holder_id is not None
+            else f"from_location={prop.location!r}"
+        )
         raise _RejectedEvent(
-            "PROP_OWNERSHIP_CONFLICT", f"source does not hold {prop_id}"
+            "PROP_OWNERSHIP_CONFLICT",
+            f"source does not hold {prop_id}; actual source at this event: {actual_source}",
         )
     if sum(part is not None for part in target) != 1 or not all(
         part is None or isinstance(part, str) and part.strip() for part in target
@@ -181,9 +189,11 @@ def _transfer_prop(state: WorldState, event: WorldEvent, scene: SceneIR | None) 
             or to_actor.actor_id not in scene.cast_ids
         )
     ):
+        scene_location = scene.location if scene is not None else None
         raise _RejectedEvent(
             "PROP_OWNERSHIP_CONFLICT",
-            f"{prop_id} handoff participants must be in the scene",
+            f"{prop_id} handoff participants {from_actor.actor_id!r} and {to_actor.actor_id!r}"
+            f" must both be in the cast at {scene_location!r}",
         )
     source_location = from_actor.location if from_actor else prop.location
     target_location = to_actor.location if to_actor else to_location
@@ -214,8 +224,12 @@ def _transfer_prop(state: WorldState, event: WorldEvent, scene: SceneIR | None) 
         if actor.actor_id in scene.cast_ids and actor_location == scene.location:
             different_locations = not _scene_contains_point(scene, point_location)
     if len(regions) > 1 or different_locations:
+        scene_location = scene.location if scene is not None else None
         raise _RejectedEvent(
-            "PROP_OWNERSHIP_CONFLICT", f"{prop_id} transfer is not co-located"
+            "PROP_OWNERSHIP_CONFLICT",
+            f"{prop_id} transfer is not co-located; source location={source_location!r}, "
+            f"destination location={target_location!r}, scene location={scene_location!r}, "
+            f"regions={sorted(regions)!r}",
         )
     state.props[prop_id] = PropRecord(
         prop_id=prop_id,
