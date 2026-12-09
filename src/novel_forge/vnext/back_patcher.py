@@ -243,6 +243,14 @@ def _prepare_latent_plants(
     return patch.model_copy(update={"proposed_events": plants}) if plants else None
 
 
+def _promote_single_plant(patch: BackPatchDirective) -> BackPatchDirective:
+    if patch.tier == "T0_INERT" and len(patch.emitted_events) == 1:
+        (event,) = patch.emitted_events
+        if event.origin == "BACK_PATCH" and event.op in _PLANT_OPS:
+            return patch.model_copy(update={"tier": "T1_LATENT_ENTITY"})
+    return patch
+
+
 class BackPatchEngine:
     def __init__(
         self, replay_engine: WorldReplayEngine, store: VNextStore | None = None
@@ -262,7 +270,7 @@ class BackPatchEngine:
     ) -> tuple[VolumeAST, BackPatchBatchReport]:
         if max_patches_per_chapter < 0 or max_t2_blast_radius < 0:
             raise ValueError("patch quota and blast radius must be nonnegative")
-        directives = list(directives)
+        directives = [_promote_single_plant(item) for item in directives]
         ast = volume_ast
         initial_replay = self.replay_engine.replay_volume(base_state, ast, blueprint)
         replay = initial_replay

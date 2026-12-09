@@ -260,10 +260,52 @@ def _invalid_constant(value):
     raise ValueError("JSON contains a non-finite number")
 
 
+def _hoist_setup_ids(directive):
+    if not isinstance(directive, dict):
+        return directive
+    slots = directive.keys() & {"emitted_events", "proposed_events"}
+    if len(slots) != 1:
+        return directive
+    slot = slots.pop()
+    events = directive[slot]
+    if not isinstance(events, list):
+        return directive
+    misplaced = [
+        item for item in events if isinstance(item, dict) and "setup_ids" in item
+    ]
+    if not misplaced:
+        return directive
+    groups = [
+        directive.get("setup_ids", []),
+        *(item["setup_ids"] for item in misplaced),
+    ]
+    if any(
+        not isinstance(group, list)
+        or any(
+            not isinstance(identity, str) or not identity.strip() for identity in group
+        )
+        for group in groups
+    ):
+        return directive
+    return {
+        **directive,
+        "setup_ids": list(
+            dict.fromkeys(identity.strip() for group in groups for identity in group)
+        ),
+        slot: [
+            {key: value for key, value in item.items() if key != "setup_ids"}
+            if isinstance(item, dict)
+            else item
+            for item in events
+        ],
+    }
+
+
 def _parse_directives(text: str) -> list[BackPatchDirective]:
-    envelope = _DirectiveEnvelope.model_validate(
-        loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_constant)
-    )
+    raw = loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_constant)
+    if isinstance(raw, dict) and isinstance(raw.get("directives"), list):
+        raw["directives"] = [_hoist_setup_ids(item) for item in raw["directives"]]
+    envelope = _DirectiveEnvelope.model_validate(raw)
     if any(
         patch.status != "PENDING"
         or patch.attempt is not None
