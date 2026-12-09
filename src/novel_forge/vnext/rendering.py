@@ -22,6 +22,7 @@ from novel_forge.v2.storage import StoryStore
 from .director_gate import LockRejectedError, _atomic_text
 from .lowering import (
     WriterTruthMask,
+    actor_status_anchors,
     chapter_ir_to_v2_plan_and_skeleton,
     world_state_to_v2_ledger,
 )
@@ -216,10 +217,14 @@ class _WriterContext(ContextAssembler):
             self.mask.text(prev_scene_prose),
             self.mask.text(next_scene_head),
         )
+        constraints = dict(context.continuity_slice or {})
+        constraints["入场角色状态归属"] = actor_status_anchors(
+            self._chapter_ledger(book_id, chapter_no), context.scene.cast_ids
+        )
         return replace(
             context,
             style_anchor=self.mask.text(context.style_anchor),
-            continuity_slice=self.mask.tree(context.continuity_slice),
+            continuity_slice=self.mask.tree(constraints),
             dynamic_banlist=self.mask.model(context.dynamic_banlist)
             if context.dynamic_banlist
             else None,
@@ -263,6 +268,35 @@ def _echoes_excerpt(prose: str, excerpt: str) -> bool:
         .size
         >= 8
     )
+
+
+_HANDOFF_ISSUE = re.compile(
+    r"收官|裁决|结算未|归属|去向|交接|发还|退场|离场|位置|"
+    r"payoff|settlement|ownership|handoff|location|exit[_ ]state",
+    re.IGNORECASE,
+)
+
+
+def _dependent_scenes(
+    chapter: ChapterIR, hard: list[AuditIssue], prose: dict[int, str]
+) -> set[int]:
+    refs = {scene.scene_no: set(scene.cast_ids) for scene in chapter.scenes}
+    for event in chapter.ordered_events():
+        if event.scene_no in refs:
+            refs[event.scene_no].update(event.entity_refs)
+    return {
+        number + 1
+        for issue in hard
+        if (number := issue.scene_no) is not None
+        and number + 1 in prose
+        and (
+            _echoes_excerpt(prose[number + 1], issue.excerpt)
+            or (
+                _HANDOFF_ISSUE.search(f"{issue.category} {issue.suggestion}")
+                and refs[number] & refs[number + 1]
+            )
+        )
+    }
 
 
 class VolumeRenderer:
@@ -606,19 +640,21 @@ class VolumeRenderer:
                 raise ValueError(
                     f"第 {number} 章正文终检未通过：{[issue.category for issue in hard]}"
                 )
-            dependent = {
-                issue.scene_no + 1
-                for issue in hard
-                if issue.scene_no + 1 in prose
-                and _echoes_excerpt(prose[issue.scene_no + 1], issue.excerpt)
-            }
+            dependent = _dependent_scenes(chapter, hard, prose) - targets
             targets |= dependent
             if len(targets) > max_repair_scenes:
                 raise ValueError(
                     f"第 {number} 章正文终检未通过：关联场景超过局部重写上限"
                 )
+            repaired: set[int] = set()
             for scene_no in sorted(targets):
                 guidance = ["按已更新的前场正文衔接。只修正下面的硬伤，其余内容保留。"]
+                if scene_no - 1 in repaired:
+                    tail = mask.text(prose[scene_no - 1][-250:])
+                    guidance.append(
+                        "【紧接前场修订后尾段：严禁重复前场已完成的交接/裁决动作，"
+                        "严禁违背前场刚确立的物件留存去向与人物退场位置】\n" + tail
+                    )
                 for issue in hard:
                     if issue.scene_no != scene_no:
                         continue
@@ -651,6 +687,7 @@ class VolumeRenderer:
                         and issue.scene_no in (None, scene_no)
                     ],
                 )
+                repaired.add(scene_no)
         raise AssertionError("unreachable continuity gate")
 
     def _archive(

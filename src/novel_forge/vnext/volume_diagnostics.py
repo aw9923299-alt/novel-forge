@@ -9,6 +9,7 @@ from string import Template
 from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
+from novel_forge.v2.models import CLOSURE_MODES
 from pydantic import Field, ValidationError
 
 from .back_patcher import EDITABLE_LIFECYCLES, BackPatchEngine, ChapterReconciler
@@ -30,8 +31,19 @@ if TYPE_CHECKING:
     from novel_forge.v2.models import BookBlueprint
 
 DiagnosticCode = Literal[
-    "ORPHAN_SETUP", "UNSEEDED_PAYOFF", "CLIMAX_DEUS_EX_MACHINA", "PACING_FLATLINE"
+    "ORPHAN_SETUP",
+    "UNSEEDED_PAYOFF",
+    "CLIMAX_DEUS_EX_MACHINA",
+    "PACING_FLATLINE",
+    "UNSETTLED_CLIMAX",
 ]
+_SETTLEMENT_OPS = {
+    "RESOLVE_TRUTH",
+    "MUTATE_RESOURCE",
+    "ACTOR_STATUS",
+    "CHANGE_RELATION",
+    "TRANSFER_PROP",
+}
 
 
 class VolumeDiagnosticItem(Contract):
@@ -117,13 +129,28 @@ class VolumeDiagnosticScanner:
             setups = {identity: None for identity in chapter.setup_ids_planted}
             chapter_props = set()
             noted_props = set()
-            for event in chapter.ordered_events():
+            events = chapter.ordered_events()
+            if (
+                chapter.chapter_mode in CLOSURE_MODES
+                and not chapter.payoff_ids_resolved
+                and not any(event.op in _SETTLEMENT_OPS for event in events)
+            ):
+                items.append(
+                    VolumeDiagnosticItem(
+                        code="UNSETTLED_CLIMAX",
+                        severity="HIGH",
+                        chapter_no=number,
+                        detail="终局缺少已回收的伏笔与实质结算事件。",
+                        suggestion="让本卷核心裁决当场生效，记录回收 ID 与有实质后果的事件。",
+                    )
+                )
+            for event in events:
                 if event.op == "PLANT_LATENT_CLUE":
                     clue = event.payload.get("clue_id")
                     if isinstance(clue, str) and clue:
                         setups[clue] = event.scene_no
                 refs = _prop_refs(event)
-                if chapter.chapter_mode in {"volume_climax", "finale"}:
+                if chapter.chapter_mode in CLOSURE_MODES:
                     planted = event.payload.get("prop_id")
                     used = (
                         refs - {planted}
