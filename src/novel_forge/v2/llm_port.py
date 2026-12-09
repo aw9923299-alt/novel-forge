@@ -321,6 +321,9 @@ _STAGE_MODELS = {
 }
 
 
+_LAB_STAGES = frozenset({"lab_distill_domain", "lab_distill_novel"})
+
+
 def provider_for_stage(stage: str) -> str:
     planning = os.environ.get("NOVEL_FORGE_PLANNING_PROVIDER", "").strip().lower()
     general = os.environ.get("NOVEL_FORGE_MODEL_PROVIDER", "").strip().lower()
@@ -328,6 +331,7 @@ def provider_for_stage(stage: str) -> str:
         (planning or general)
         if stage == "story_planning"
         or stage in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES | _VNEXT_DIRECTOR_STAGES
+        or stage in _LAB_STAGES
         else (general or planning)
     )
 
@@ -338,13 +342,21 @@ def _model_override(stage: str) -> str:
         specific = ("NOVEL_FORGE_V2_SKELETON_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
     elif stage in _BLUEPRINT_MODEL_STAGES:
         specific = ("NOVEL_FORGE_V2_BLUEPRINT_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
+    elif stage in _LAB_STAGES:
+        specific = (
+            "NOVEL_FORGE_LAB_MODEL",
+            "NOVEL_FORGE_VNEXT_DIRECTOR_MODEL",
+            "NOVEL_FORGE_V2_PLANNER_MODEL",
+        )
     elif stage in _VNEXT_DIRECTOR_STAGES:
         specific = ("NOVEL_FORGE_VNEXT_DIRECTOR_MODEL", "NOVEL_FORGE_V2_PLANNER_MODEL")
         if stage == "vnext_daemon":
             specific = ("NOVEL_FORGE_VNEXT_DAEMON_MODEL", *specific)
     else:
         specific = (_STAGE_MODELS.get(stage, ""),)
-    if (
+    if stage in _LAB_STAGES:
+        legacy = ()
+    elif (
         stage != "story_planning"
         and stage
         not in _BLUEPRINT_MODEL_STAGES | _SKELETON_STAGES | _VNEXT_DIRECTOR_STAGES
