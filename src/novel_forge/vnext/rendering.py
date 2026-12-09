@@ -9,9 +9,11 @@ from novel_forge.v2.context_assembler import ContextAssembler
 from novel_forge.v2.dual_editor import ContinuityAuditor, ProsePolisher
 from novel_forge.v2.llm_port import LLMClient
 from novel_forge.v2.models import (
+    CLOSURE_MODES,
     AuditIssue,
     BookBlueprint,
     ChapterArtifact,
+    ChapterPlan,
     StateLedger,
 )
 from novel_forge.v2.relay_writer import SceneRelayWriter
@@ -62,6 +64,72 @@ _NO_INFERENCE = (
     "删除这一场从物件或痕迹推断来历、归属、同源或幕后关联的叙述和对白。"
     "只保留锁定场景要求的可见细节及必要动作，保留原定退场状态。"
 )
+
+_NO_MISSING_PAYOFF = re.compile(r"无需修订[；;。]本章无强制兑现清单[，,]核查通过[。.]?")
+_COVERED_SCENES = re.compile(
+    r"planned_deltas\s*为空[，,]\s*mandatory_payoffs\s*为空[；;]"
+    r"正文(?P<count>[一二三四]|[1-4])场均已落地[，,]无跳过项[。.]?"
+)
+_RETAIN_ATTRIBUTED_SPEECH = re.compile(
+    r"[^，,。；;]{1,90}属可听闻的外部信息[，,]不越界"
+    r"(?:[；;]但需确认[^，,。；;]{1,32}未由此推断(?P<guard>[^，,。；;]{1,36})动机)?"
+    r"[。；;]建议保留原句"
+    r"(?:[，,]不加任何[^，,。；;“”]{0,36}(?P<terms>(?:“[^”]+”){1,4})的内心判断)?[。.]?"
+)
+_REPORTED_SPEECH = re.compile(r"“[^”]*(?:吩咐|交代|说了|传话)[^”]*”")
+_PRIVATE_INFERENCE = re.compile(
+    r"心想|心知|暗想|暗自|脑海|心里|心中|心头|内心|意识到|猜到|认定|断定|料定"
+    r"|尚需|可能|疑似|或许"
+)
+
+
+def _explicitly_compliant(
+    issue: AuditIssue, plan: ChapterPlan, prose: dict[int, str]
+) -> bool:
+    suggestion, excerpt = issue.suggestion.strip(), issue.excerpt.strip()
+    if issue.category == "收官未兑现" and issue.scene_no is None:
+        covered = _COVERED_SCENES.fullmatch(excerpt)
+        if covered is None or not _NO_MISSING_PAYOFF.fullmatch(suggestion):
+            return False
+        count = covered["count"].translate(str.maketrans("一二三四", "1234"))
+        return (
+            plan.chapter_mode not in CLOSURE_MODES
+            and not plan.planned_deltas
+            and not plan.mandatory_payoffs
+            and int(count) == len(plan.scenes) == len(prose)
+        )
+    if issue.category != "pov_boundary" or issue.scene_no not in prose:
+        return False
+    compliant = _RETAIN_ATTRIBUTED_SPEECH.fullmatch(suggestion)
+    if (
+        compliant is None
+        or not _REPORTED_SPEECH.search(excerpt)
+        or _PRIVATE_INFERENCE.search(excerpt)
+        or _PRIVATE_INFERENCE.search(suggestion.split("属可听闻的外部信息", 1)[0])
+    ):
+        return False
+    scene = prose[issue.scene_no]
+    terms = re.findall(r"“([^”]+)”", compliant["terms"] or "")
+    guard = compliant["guard"]
+    return (
+        excerpt in scene
+        and (guard is None or any(term in guard for term in terms))
+        and not _PRIVATE_INFERENCE.search(scene)
+        and all(term not in scene for term in terms)
+    )
+
+
+def _normalize_audit_severity(
+    issues: list[AuditIssue], plan: ChapterPlan, prose: dict[int, str]
+) -> list[AuditIssue]:
+    # INVARIANT: A no-op disposition can override a critical label only with matching evidence.
+    return [
+        issue.model_copy(update={"severity": "info"})
+        if issue.severity == "critical_continuity"
+        and _explicitly_compliant(issue, plan, prose)
+        else issue
+        for issue in issues
+    ]
 
 
 def _writer_note(issue: AuditIssue, mask: WriterTruthMask) -> AuditIssue:
@@ -500,6 +568,7 @@ class VolumeRenderer:
                 "\n\n".join(prose.values()),
                 final_check=True,
             )
+            issues = _normalize_audit_severity(issues, plan, prose)
             hard = [
                 issue for issue in issues if issue.severity == "critical_continuity"
             ]
