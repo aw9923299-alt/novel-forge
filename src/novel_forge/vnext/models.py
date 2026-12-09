@@ -402,6 +402,11 @@ class BackPatchForeshadowingEdge(Contract):
     setup_ids: list[Identifier] = Field(default_factory=list)
 
 
+class PayoffBinding(Contract):
+    clue_id: Identifier
+    resolve_chapter: Positive
+
+
 class ForeshadowingEdge(Contract):
     source_chapter: Positive
     target_chapter: Positive | None = None

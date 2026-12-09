@@ -32,7 +32,7 @@ def test_readonly_tide_blueprint_bridge(tide_blueprint):
         truth.truth_id: truth.truth for truth in tide_blueprint.ground_truths
     }
     assert not world.epistemic_edges and not world.revealed_truths
-    assert world.resources == {"CHAR-01": {"salt": 4.5, "红缆": 1}}
+    assert world.resources == {"CHAR-01": {"salt": 4.5}}
     assert world.progression["CHAR-01"].abilities_or_cards == ["听潮"]
     assert world.relations == {"CHAR-01->盐帮": "欠债"}
     assert (

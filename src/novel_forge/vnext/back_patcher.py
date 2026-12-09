@@ -1,7 +1,9 @@
 """INVARIANT: Failed patch sandboxes cannot modify the current compilation."""
 
+import re
 from collections import Counter
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
@@ -12,6 +14,8 @@ from .models import (
     BackPatchForeshadowingEdge,
     BackPatchStatus,
     ChapterIR,
+    ForeshadowingEdge,
+    PayoffBinding,
     ReplayReport,
     ReplayViolation,
     SceneIR,
@@ -251,6 +255,61 @@ def _promote_single_plant(patch: BackPatchDirective) -> BackPatchDirective:
     return patch
 
 
+def chapter_clue_placements(chapter: ChapterIR) -> dict[str, int | None]:
+    placements = dict.fromkeys(chapter.setup_ids_planted)
+    for event in chapter.ordered_events():
+        identity = event.payload.get("clue_id")
+        if event.op == "PLANT_LATENT_CLUE" and isinstance(identity, str) and identity:
+            placements[identity] = event.scene_no
+    return placements
+
+
+def _imports_origin_scene(
+    directive: BackPatchDirective, target: ChapterIR, origin: ChapterIR
+) -> bool:
+    instruction = directive.insertion_instruction
+    if any(
+        int(number) > target.chapter_no
+        for number in re.findall(r"第\s*([0-9]+)\s*章", instruction)
+    ):
+        return True
+    normalize = re.compile(r"[\W_]+").sub
+    text = normalize("", instruction)
+    if len(text) < 18:
+        return False
+    target_scene = next(
+        scene for scene in target.scenes if scene.scene_no == directive.target_scene_no
+    )
+    same_scene = normalize(
+        "",
+        "\n".join(
+            (
+                target_scene.goal,
+                target_scene.turn,
+                target_scene.physical_blocking,
+                *target_scene.key_dialogue_beats,
+            )
+        ),
+    )
+    # WHY: Reject copied later beats while allowing recurring actions already present at the target.
+    for scene in origin.scenes:
+        for later in (
+            scene.goal,
+            scene.turn,
+            scene.physical_blocking,
+            *scene.key_dialogue_beats,
+        ):
+            match = SequenceMatcher(
+                None, text, normalize("", later), autojunk=False
+            ).find_longest_match()
+            if (
+                match.size >= 18
+                and text[match.a : match.a + match.size] not in same_scene
+            ):
+                return True
+    return False
+
+
 class BackPatchEngine:
     def __init__(
         self, replay_engine: WorldReplayEngine, store: VNextStore | None = None
@@ -316,6 +375,88 @@ class BackPatchEngine:
             final_replay_report=replay,
         )
 
+    def apply_payoff_bindings(
+        self,
+        ast: VolumeAST,
+        base_state: WorldState,
+        bindings: Iterable[PayoffBinding],
+        blueprint: "BookBlueprint | None" = None,
+    ) -> tuple[VolumeAST, list[PayoffBinding], list[str]]:
+        sources = {
+            key: clue.planted_chapter
+            for key, clue in base_state.latent_clues.items()
+            if clue.planted_chapter > 0
+        }
+        existing = {
+            key: clue.resolved_chapter
+            for key, clue in base_state.latent_clues.items()
+            if clue.resolved_chapter is not None
+        }
+        for chapter in ast.chapters:
+            for clue_id in chapter_clue_placements(chapter):
+                sources.setdefault(clue_id, chapter.chapter_no)
+            for clue_id in chapter.payoff_ids_resolved:
+                existing.setdefault(clue_id, chapter.chapter_no)
+
+        trial = ast.model_copy(deep=True)
+        targets = {chapter.chapter_no: chapter for chapter in trial.chapters}
+        revised = set()
+        applied, warnings = [], []
+        for binding in bindings:
+            identity, number = binding.clue_id, binding.resolve_chapter
+            source, target = sources.get(identity), targets.get(number)
+            if (
+                source is None
+                or not source < number <= ast.chapter_end
+                or target is None
+            ):
+                warnings.append(
+                    f"回收绑定 {identity} → 第 {number} 章无效：需要已埋设线索和后续卷内章节。"
+                )
+                continue
+            if target.lifecycle not in EDITABLE_LIFECYCLES:
+                warnings.append(
+                    f"回收绑定 {identity} → 第 {number} 章无效：目标章不可变。"
+                )
+                continue
+            if identity in existing:
+                if existing[identity] != number:
+                    warnings.append(
+                        f"回收绑定 {identity} → 第 {number} 章无效：线索已有回收章。"
+                    )
+                continue
+            target.payoff_ids_resolved.append(identity)
+            edge = ForeshadowingEdge(
+                source_chapter=source, target_chapter=number, clue_id=identity
+            )
+            if edge not in trial.foreshadowing_edges:
+                trial.foreshadowing_edges.append(edge)
+            revised.add(number)
+            existing[identity] = number
+            applied.append(binding)
+        if not applied:
+            return ast, [], warnings
+
+        for number in revised:
+            targets[number].lifecycle = "PATCHED_IR"
+            targets[number].ir_revision += 1
+        trial.ast_revision += 1
+        initial = self.replay_engine.replay_volume(base_state, ast, blueprint)
+        replay = self.replay_engine.replay_volume(base_state, trial, blueprint)
+        if _new_violations(initial, replay):
+            return ast, [], [*warnings, "前向回收绑定引入了重放违规。"]
+        if self.store is not None:
+            with self.store.compilation_transaction(ast):
+                if (
+                    self.store.get_volume_ast(
+                        ast.book_id, ast.volume_no, ast.ast_revision
+                    )
+                    is None
+                ):
+                    self.store.save_volume_compilation(ast, initial)
+                self.store.save_volume_compilation(trial, replay)
+        return trial, applied, warnings
+
     @staticmethod
     def _preflight(ast, directive, seen, quota) -> BackPatchStatus | None:
         if (
@@ -343,6 +484,16 @@ class BackPatchEngine:
             return "REJECTED_CONFLICT"
         if sum(1 for _ in _chapter_directives(chapter)) >= quota:
             return "REJECTED_QUOTA"
+        origin = next(
+            (
+                item
+                for item in ast.chapters
+                if item.chapter_no == directive.origin_chapter
+            ),
+            None,
+        )
+        if origin is None or _imports_origin_scene(directive, chapter, origin):
+            return "REJECTED_INVALID_TARGET"
         if directive.tier == "T0_INERT":
             return "REJECTED_CONFLICT" if directive.emitted_events else None
         return None if directive.emitted_events else "REJECTED_CONFLICT"

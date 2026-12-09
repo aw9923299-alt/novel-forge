@@ -23,6 +23,7 @@ from .daemon_runtime import (
     normalized_daemon_events,
 )
 from .director_gate import export_director_review
+from .lab_bridge import LabAdvisoryContext, render_pass0_advisory, render_pass1_advisory
 from .lowering import chapter_ir_to_v2_plan_and_skeleton
 from .memory_wakeup import GraphWakeupEngine
 from .models import (
@@ -261,6 +262,7 @@ class VolumeCompiler:
         daemons: Iterable[DaemonProfile] | None = None,
         *,
         dormant_threshold: int = 5,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> None:
         self.vnext_store, self.v2_store, self.llm_port = vnext_store, v2_store, llm_port
         self.blueprint = blueprint.model_copy(deep=True)
@@ -283,6 +285,9 @@ class VolumeCompiler:
         if len({daemon.daemon_id for daemon in self.daemons}) != len(self.daemons):
             raise ValueError("daemon profiles must have unique identities")
         self.dormant_threshold = dormant_threshold
+        self.lab_advisory = (
+            lab_advisory.model_copy(deep=True) if lab_advisory is not None else None
+        )
         self.replayer = WorldReplayEngine()
         self.blueprint_sha256 = canonical_sha256(self.blueprint.model_dump(mode="json"))
         self._renderer = VolumeRenderer(
@@ -309,6 +314,8 @@ class VolumeCompiler:
         chapter_end: int,
         base_state: WorldState,
         branches: int = 3,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> VolumeRoadmap:
         self._check_base(base_state, chapter_start)
         if chapter_end < chapter_start:
@@ -327,6 +334,8 @@ class VolumeCompiler:
             "truth_windows": blueprint_truth_windows(self.blueprint),
             "state": self._state_summary(base_state, chapter_start),
         }
+        advisory = lab_advisory or self.lab_advisory
+        guidance = render_pass0_advisory(advisory) if advisory is not None else ""
         directions = ("因果与代价", "期待兑现与反转", "关系与信息差")
         candidates = []
         for index in range(max(branches, 1)):
@@ -338,6 +347,7 @@ class VolumeCompiler:
                     "branch": index,
                     "strategy": directions[index % len(directions)],
                 },
+                lab_advisory=guidance,
             )
             response = port.complete(
                 system,
@@ -384,6 +394,7 @@ class VolumeCompiler:
                 ],
                 "truth_windows": envelope["truth_windows"],
             },
+            lab_advisory=guidance,
         )
         response = port.complete(
             system, user, temperature=0.25, json_mode=True, stage="vnext_pass0_select"
@@ -427,6 +438,8 @@ class VolumeCompiler:
         base_state: WorldState,
         director_state: DirectorState | None = None,
         max_chapter_retries: int = 2,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> tuple[VolumeAST, WorldState, DirectorState]:
         self._check_base(base_state, roadmap.chapter_start)
         if roadmap.volume_no != volume_no or max_chapter_retries < 0:
@@ -452,6 +465,10 @@ class VolumeCompiler:
                 "blueprint_sha256": self.blueprint_sha256,
             },
         )
+        advisory = lab_advisory or self.lab_advisory
+        guidance = render_pass1_advisory(advisory) if advisory is not None else ""
+        if advisory is not None:
+            ast.roadmap["lab_advisory"] = advisory.audit_summary()
         pending_audit.save_volume_compilation(ast)
         history = _VolumeHistory(self.vnext_store)
         wakeup = GraphWakeupEngine(history, dormant_threshold=self.dormant_threshold)
@@ -477,6 +494,7 @@ class VolumeCompiler:
                 wakeup,
                 port,
                 max_chapter_retries,
+                lab_advisory=guidance,
             )
             ast.chapters.append(chapter)
             world = next_world
@@ -542,6 +560,8 @@ class VolumeCompiler:
         wakeup,
         port,
         max_retries,
+        *,
+        lab_advisory: str = "",
     ):
         number = beat.chapter_no
         anchors = set(beat.target_entities)
@@ -594,7 +614,11 @@ class VolumeCompiler:
         }
         for _ in range(max_retries + 1):
             system, user = render_prompt(
-                self.prompts_dir, "pass1_chapter_ir", context, events=True
+                self.prompts_dir,
+                "pass1_chapter_ir",
+                context,
+                events=True,
+                lab_advisory=lab_advisory,
             )
             response = port.complete(
                 system,
@@ -720,6 +744,8 @@ class VolumeCompiler:
         branches: int = 3,
         run_pass2: bool = True,
         review_dir: Path | None = None,
+        *,
+        lab_advisory: LabAdvisoryContext | None = None,
     ) -> VolumeCompileSummary:
         volume = next(
             (item for item in self.blueprint.volumes if item.volume_no == volume_no),
@@ -732,8 +758,15 @@ class VolumeCompiler:
         if not volume.chapter_start <= start <= end <= volume.chapter_end:
             raise ValueError("chapter range lies outside the frozen volume")
         base = self._base_before(volume_no, start)
-        roadmap = self.run_pass0_lookahead(volume_no, start, end, base, branches)
-        ast, _, director = self.run_pass1_forward_ir(volume_no, roadmap, base)
+        advisory = lab_advisory or self.lab_advisory
+        if advisory is not None:
+            advisory = LabAdvisoryContext.model_validate(advisory.model_dump())
+        roadmap = self.run_pass0_lookahead(
+            volume_no, start, end, base, branches, lab_advisory=advisory
+        )
+        ast, _, director = self.run_pass1_forward_ir(
+            volume_no, roadmap, base, lab_advisory=advisory
+        )
         pass2 = None
         if run_pass2:
             port = self._port(

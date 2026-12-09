@@ -100,13 +100,21 @@ def event_contract(prompts_dir: Path) -> str:
 
 
 def render_prompt(
-    prompts_dir: Path, name: str, context, *, events: bool = False
+    prompts_dir: Path,
+    name: str,
+    context,
+    *,
+    events: bool = False,
+    lab_advisory: str = "",
 ) -> tuple[str, str]:
     system = (prompts_dir / f"{name}_system.md").read_text(encoding="utf-8")
     template = Template((prompts_dir / f"{name}_user.md").read_text(encoding="utf-8"))
     user = template.substitute(
-        context=json.dumps(context, ensure_ascii=False, separators=(",", ":"))
+        context=json.dumps(context, ensure_ascii=False, separators=(",", ":")),
+        lab_advisory=lab_advisory or "无",
     )
+    if lab_advisory and "lab_advisory" not in template.get_identifiers():
+        user += "\n\n## 平面 A 参考\n" + lab_advisory
     if events:
         user += "\n\n" + event_contract(prompts_dir)
     return system, user
