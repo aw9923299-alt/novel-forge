@@ -13,13 +13,14 @@ from .deidentify import AntiPlagiarismGate
 from .domain_distiller import DomainDistiller
 from .novel_distiller import NovelDistiller
 from .parsers import parse_corpus
+from .tracing import LabTracedPort
 
 
-def _provider():
+def _provider(lab_dir: Path):
     from novel_forge.v2.cli import _StageProviderClient
 
-    # SECURITY: A lab call has no StoryStore for persisting raw prompts or replies.
-    return _StageProviderClient(None)
+    # SECURITY: The V2 adapter receives only a Lab metadata sink, without a StoryStore.
+    return LabTracedPort(_StageProviderClient(None), lab_dir)
 
 
 def _csv(value: str) -> list[str]:
@@ -93,7 +94,7 @@ def _run(args) -> int:
         print(f"{count} 章 → {output}")
     elif args.command == "distill-domain":
         chapters = parse_corpus(args.input_file, max_chapters=args.max_chapters)
-        graph = DomainDistiller(_provider()).distill(
+        graph = DomainDistiller(_provider(args.lab_dir)).distill(
             chapters,
             args.domain,
             args.title or args.input_file.stem,
@@ -107,7 +108,7 @@ def _run(args) -> int:
             start_chapter=args.start_chapter,
             max_chapters=args.max_chapters,
         )
-        bundle = NovelDistiller(_provider()).distill(
+        bundle = NovelDistiller(_provider(args.lab_dir)).distill(
             chapters,
             _csv(args.genre),
             args.lab_dir,

@@ -1,4 +1,9 @@
+import io
 import json
+import re
+from hashlib import sha256
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +19,7 @@ from novel_forge.lab import (
     query_pacing_templates,
 )
 from novel_forge.lab import cli
+from novel_forge.v2._providers import local as local_provider
 from novel_forge.v2.llm_port import FakeLLMClient, _model_override, provider_for_stage
 
 _NAME = "林寒舟"
@@ -247,7 +253,7 @@ def test_all_six_cli_commands(tmp_path, capsys, monkeypatch):
             "lab_distill_novel": [_novel_reply()],
         }
     )
-    monkeypatch.setattr(cli, "_provider", lambda: fake)
+    monkeypatch.setattr(cli, "_provider", lambda _lab_dir: fake)
     assert (
         cli.main(
             [
@@ -351,3 +357,174 @@ def test_lab_stage_model_fallback(monkeypatch, stage):
     for index, key in enumerate(chain):
         assert _model_override(stage) == f"model-{index}"
         monkeypatch.delenv(key)
+
+
+@pytest.fixture
+def mock_native_lab_http(monkeypatch):
+    for key, value in {
+        "NOVEL_FORGE_ENVIRONMENT": "development",
+        "NOVEL_FORGE_MODEL_PROVIDER": "deepseek",
+        "NOVEL_FORGE_PLANNING_PROVIDER": "deepseek",
+        "NOVEL_FORGE_LAB_MODEL": "deepseek-flash",
+        "DEEPSEEK_API_KEY": "lab-test-credential-that-must-not-be-written",
+    }.items():
+        monkeypatch.setenv(key, value)
+    for key in ("NOVEL_FORGE_NO_MODEL_DISPATCH", "NOVEL_FORGE_V2_REQUEST_BINDER"):
+        monkeypatch.delenv(key, raising=False)
+
+    def install(replies):
+        requests = []
+
+        def open_request(request, *, timeout):
+            assert request.full_url == "https://api.deepseek.com/chat/completions"
+            assert (
+                request.get_header("Authorization")
+                == "Bearer lab-test-credential-that-must-not-be-written"
+            )
+            payload = json.loads(request.data)
+            requests.append(payload)
+            assert payload["response_format"] == {"type": "json_object"}
+            assert any(
+                re.search(r"\bjson\b", item["content"], re.I)
+                for item in payload["messages"]
+            )
+            answer = replies[len(requests) - 1]
+            if isinstance(answer, Exception):
+                raise answer
+            response = {
+                "id": f"lab-test-response-{len(requests)}",
+                "model": "deepseek-flash",
+                "choices": [{"message": {"content": answer}, "finish_reason": "stop"}],
+                "usage": {
+                    "prompt_tokens": 76,
+                    "completion_tokens": 24,
+                    "total_tokens": 100,
+                },
+            }
+            return io.BytesIO(json.dumps(response, ensure_ascii=False).encode("utf-8"))
+
+        monkeypatch.setattr(
+            local_provider,
+            "build_opener",
+            lambda *_handlers: SimpleNamespace(open=open_request),
+        )
+        return requests
+
+    return install
+
+
+@pytest.mark.parametrize("mode", ["domain", "novel"])
+def test_native_cli_uses_metadata_only_trace_for_each_completion(
+    tmp_path,
+    capsys,
+    mock_native_lab_http,
+    mode,
+):
+    source = _source(tmp_path)
+    lab_dir = tmp_path / "lab"
+    if mode == "domain":
+        answers = [_domain_reply()]
+        flags = ["--domain", "仓运", "--title", "教程"]
+    else:
+        answers = [_novel_reply(abstract_turn=f"{_NAME}辨认物证"), _novel_reply()]
+        flags = ["--genre", "经营"]
+    requests = mock_native_lab_http(answers)
+    assert (
+        cli.main(
+            [
+                f"distill-{mode}",
+                str(source),
+                "--lab-dir",
+                str(lab_dir),
+                "--forbidden-names",
+                _NAME,
+                *flags,
+            ]
+        )
+        == 0
+    )
+    asset = Path(capsys.readouterr().out.strip())
+    assert asset.is_file()
+    assert len(requests) == len(answers)
+    (trace,) = (lab_dir / "traces").glob("*.jsonl")
+    rows = _rows(trace)
+    assert [row["span_id"] for row in rows] == ["intent", "call"] * len(answers)
+    assert [row["call_no"] for row in rows] == [
+        n for n in range(1, len(answers) + 1) for _ in range(2)
+    ]
+    completions = rows[1::2]
+    assert len({row["trace_id"] for row in completions}) == len(answers)
+    for row, request, answer in zip(completions, requests, answers, strict=True):
+        assert row["stage"] == f"lab_distill_{mode}"
+        assert row["provider"] == "deepseek" and row["model"] == "deepseek-flash"
+        assert (row["prompt_tokens"], row["completion_tokens"]) == (76, 24)
+        assert row["request_sent"] is True and row["outcome"] == "success"
+        assert (
+            row["user_sha256"]
+            == "sha256:"
+            + sha256(request["messages"][1]["content"].encode()).hexdigest()
+        )
+        assert row["output_sha256"] == "sha256:" + sha256(answer.encode()).hexdigest()
+    if mode == "novel":
+        assert _NAME in requests[1]["messages"][1]["content"]
+    retained = trace.read_text(encoding="utf-8")
+    assert all(
+        secret not in retained
+        for secret in (
+            _NAME,
+            _SOURCE_LINE,
+            "lab-test-credential-that-must-not-be-written",
+            "追回独立证据",
+            "高湿批次持续释放水汽",
+        )
+    )
+    assert not any(
+        {"prompt", "response", "messages", "evidence"} & row.keys() for row in rows
+    )
+    assert (
+        cli.main(
+            [
+                "verify-cleanliness",
+                str(asset),
+                "--source",
+                str(source),
+                "--forbidden-names",
+                _NAME,
+            ]
+        )
+        == 0
+    )
+    assert _rows(trace) == rows
+
+
+def test_failed_native_cli_call_records_error_type_without_raw_response(
+    tmp_path,
+    capsys,
+    mock_native_lab_http,
+):
+    source = _source(tmp_path)
+    lab_dir = tmp_path / "lab"
+    raw = f"provider rejected source: {_NAME} {_SOURCE_LINE}"
+    requests = mock_native_lab_http([OSError(raw)])
+    assert (
+        cli.main(
+            [
+                "distill-novel",
+                str(source),
+                "--genre",
+                "经营",
+                "--lab-dir",
+                str(lab_dir),
+            ]
+        )
+        == 1
+    )
+    assert len(requests) == 1 and not (lab_dir / "novels").exists()
+    assert raw not in capsys.readouterr().err
+    (trace,) = (lab_dir / "traces").glob("*.jsonl")
+    intent, failed = _rows(trace)
+    assert intent["trace_id"] == failed["trace_id"]
+    assert failed["outcome"] == "error" and failed["error_type"] == "OSError"
+    assert failed["request_sent"] is None and failed["reconciliation_required"] is True
+    assert "output_sha256" not in failed
+    assert _NAME not in trace.read_text(encoding="utf-8")
