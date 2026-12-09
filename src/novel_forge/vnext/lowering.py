@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from decimal import Decimal
 from typing import TYPE_CHECKING
 import re
 
@@ -28,7 +29,14 @@ from novel_forge.v2.models import (
     WorldClock,
 )
 
-from .models import ChapterIR, DirectorState, SceneIR, WorldEvent, WorldState
+from .models import (
+    ChapterIR,
+    DirectorState,
+    SceneIR,
+    WorldEvent,
+    WorldState,
+    compact_balance,
+)
 
 if TYPE_CHECKING:
     from .volume_context import VolumeContext
@@ -218,7 +226,7 @@ def world_state_to_v2_ledger(
             resources=sorted(
                 resource
                 for resource, balance in world_state.resources.get(key, {}).items()
-                if balance > 0
+                if Decimal(str(balance)) > 0
             ),
             relationships=relationships[key],
             last_seen_chapter=actor.last_active_chapter,
@@ -250,12 +258,21 @@ def world_state_to_v2_ledger(
             introduced_chapter=min(age, default=0),
             last_changed_chapter=max(age, default=None),
         )
+    resources = {}
+    for owner, balances in world_state.resources.items():
+        values = {
+            key: compact_balance(Decimal(str(amount)))
+            for key, amount in balances.items()
+        }
+        if any(isinstance(value, str) for value in values.values()):
+            raise ValueError(f"V2 cannot represent exact resource balance for {owner}")
+        resources[owner] = values
     facets = GenreFacets(
         world_clock=WorldClock.model_validate(world_state.clock.model_dump()),
         progression={
             key: ProgressionEntry(
                 entity_id=key,
-                numeric_resources=world_state.resources.get(key, {}),
+                numeric_resources=resources.get(key, {}),
                 **(
                     world_state.progression[key].model_dump()
                     if key in world_state.progression

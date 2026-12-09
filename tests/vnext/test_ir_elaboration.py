@@ -32,6 +32,7 @@ def test_true_known_uses_registered_authority(
     tide_blueprint, make_event, fact_id, stance, content, expected
 ):
     state = bootstrap_world_from_blueprint(tide_blueprint)
+    state.revealed_truths["GT-01"] = 1
     event = make_event(
         "SET_BELIEF",
         {
@@ -46,7 +47,7 @@ def test_true_known_uses_registered_authority(
         assert not state.epistemic_edges
     else:
         edge = state.epistemic_edges[epistemic_key("CHAR-01", fact_id)]
-        assert edge.believed_content == state.facts[fact_id]
+        assert edge.believed_content == (content or state.facts[fact_id])
 
 
 def _replay(world, chapter):
@@ -149,7 +150,7 @@ def test_calibrated_chapter_five_elaboration_replays_without_violations():
     assert state.props["PROP-03"].location == "称重棚火盆"
     assert (
         state.epistemic_edges[epistemic_key("CHAR-01", "TRUTH-03")].believed_content
-        == state.facts["TRUTH-03"]
+        == "旧称上的短斤记录对上了。"
     )
 
 

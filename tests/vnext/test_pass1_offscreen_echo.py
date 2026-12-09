@@ -37,11 +37,16 @@ def test_pass1_drops_an_exact_echo_from_the_original_chapter_five_reply(
     assert chapter.chapter_no == 5
     assert chapter.events == []
     assert chapter.offscreen_events == [admitted_event]
-    assert sum(event.origin == "OFF_SCREEN_DAEMON" for event in chapter.ordered_events()) == 1
+    assert (
+        sum(event.origin == "OFF_SCREEN_DAEMON" for event in chapter.ordered_events())
+        == 1
+    )
     assert all(
         [event.event_id for event in scene.events]
         == [event["event_id"] for event in source["events"]]
-        for scene, source in zip(chapter.scenes, json.loads(original_reply)["scenes"], strict=True)
+        for scene, source in zip(
+            chapter.scenes, json.loads(original_reply)["scenes"], strict=True
+        )
     )
 
 
@@ -64,18 +69,30 @@ def test_pass1_drops_an_exact_echo_before_checking_timeline_order(
         {"actor_id": "CHAR-02"},
         {"region": "外门灰炉坊"},
         {"scene_no": 1},
-        {"observable_tell": "柜门上留着血迹"},
         {"preconditions": ["actor:CHAR-03.status==ALIVE"]},
         {"entity_refs": ["PROP-01"]},
         {"payload": {"clue_id": "unapproved-clue", "surface_desc": "柜门留痕"}},
     ],
 )
-def test_pass1_rejects_rewritten_offscreen_events(original_reply, admitted_event, change):
+def test_pass1_rejects_rewritten_offscreen_events(
+    original_reply, admitted_event, change
+):
     reply = json.loads(original_reply)
     reply["events"][0].update(event_id=admitted_event.event_id, **change)
 
     with pytest.raises(ValueError, match="does not match an admitted daemon event"):
         _admit(json.dumps(reply), [admitted_event])
+
+
+def test_reworded_daemon_tell_keeps_only_the_host_event(original_reply, admitted_event):
+    reply = json.loads(original_reply)
+    reply["events"][0]["observable_tell"] = "柜门上留着血迹"
+    chapter = _admit(json.dumps(reply), [admitted_event])
+    assert chapter.offscreen_events == [admitted_event]
+    assert chapter.events == []
+    assert "柜门上留着血迹" not in [
+        event.observable_tell for event in chapter.ordered_events()
+    ]
 
 
 def test_pass1_rejects_an_unscheduled_event(original_reply):

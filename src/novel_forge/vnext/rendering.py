@@ -51,6 +51,7 @@ from .models import (
     WorldState,
     canonical_sha256,
 )
+from .preflight import PreflightRejectedError, run_prelock_preflight
 from .prompting import DEFAULT_PROMPTS
 from .storage import RevisionConflictError, VNextStore
 from .training_archive import (
@@ -448,6 +449,21 @@ class VolumeRenderer:
                 raise RevisionConflictError(
                     "selected render revision is no longer current"
                 )
+            # Historical locked revisions can predate the lock-time gate. Recheck every
+            # still-unwritten target together, before any writer or polisher can run.
+            writable = {
+                number
+                for number in targets
+                if (artifact := self.v2.get_chapter_artifact(ast.book_id, number))
+                is None
+                or artifact.status != "committed"
+            }
+            if writable:
+                preflight = run_prelock_preflight(
+                    ast, base, self.blueprint, writable, replay_report=replay
+                )
+                if preflight.status != "PASS":
+                    raise PreflightRejectedError(preflight)
             current = ast
             world = base.model_copy(deep=True)
             windows = blueprint_truth_windows(self.blueprint)
@@ -482,6 +498,7 @@ class VolumeRenderer:
                     style_anchor_path,
                     resume,
                     archive_training_pairs,
+                    permit_new_render=number in writable,
                 )
                 path, shards = self._materialize(
                     current, chapter, directory, archive_training_pairs, False
@@ -724,6 +741,8 @@ class VolumeRenderer:
         style,
         resume,
         archive,
+        *,
+        permit_new_render,
     ):
         number, book = chapter.chapter_no, ast.book_id
         previous, ledger = self._ledger(before, director), self._ledger(after, director)
@@ -731,6 +750,10 @@ class VolumeRenderer:
         if committed is not None and committed.status == "committed":
             return self._finish_legacy_commit(
                 ast, chapter, base, previous, ledger, committed, style
+            )
+        if not permit_new_render:
+            raise RevisionConflictError(
+                "legacy commit disappeared after preflight; reload the volume"
             )
         frontier = self.v2.get_ledger(book)
         if frontier is None and previous.current_chapter == 0:

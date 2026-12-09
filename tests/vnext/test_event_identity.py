@@ -136,6 +136,7 @@ def test_later_chapter_and_separate_scenes_can_reuse_event_id_without_retry(
                 "ADVANCE_CLOCK",
                 {"elapsed_days_delta": 1},
                 event_id="repeat",
+                operation_id=f"travel-{number}-first",
                 chapter=number,
                 seq=1,
             )
@@ -145,6 +146,7 @@ def test_later_chapter_and_separate_scenes_can_reuse_event_id_without_retry(
             "ADVANCE_CLOCK",
             {"elapsed_days_delta": 1},
             event_id="repeat",
+            operation_id="travel-2-second",
             chapter=2,
             seq=2,
         )

@@ -136,6 +136,16 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
         )
         for number in range(1, 5)
     ]
+    from novel_forge.vnext.models import CollisionOutcome
+
+    omitted_collision = chapters[2].model_copy(deep=True)
+    chapters[2].resolved_collisions = [
+        CollisionOutcome(
+            collision_id="collision:dm:salt-rival:ch2_to_3:a1",
+            status="EXECUTED",
+            scene_nos=[1],
+        )
+    ]
     broken = chapters[0].model_copy(deep=True)
     broken.scenes[0].events = [wrong]
     seed = make_event(
@@ -158,7 +168,9 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
                 for label in ("代价", "反转", "层差")
             ],
             "vnext_pass0_select": ['{"selected_index":1,"reason":"兑现清晰"}'],
-            "vnext_pass1_chapter_ir": [_json(broken), *map(_json, chapters)],
+            "vnext_pass1_chapter_ir": list(
+                map(_json, [broken, *chapters[:2], omitted_collision, *chapters[2:]])
+            ),
             "vnext_daemon": [
                 json.dumps(
                     {
@@ -240,9 +252,10 @@ def test_volume_compiles_daemon_patch_lock_v2_render_export(
         for event in compiled.volume_ast.chapters[0].ordered_events()
     )
     calls = [call[1] for call in fake.calls if call[-1] == "vnext_pass1_chapter_ir"]
-    assert len(calls) == 5 and "PROP_OWNERSHIP_CONFLICT" in calls[1]
+    assert len(calls) == 6 and "PROP_OWNERSHIP_CONFLICT" in calls[1]
     assert "当着主角扣下盐驳" in calls[3]
-    ch4_payload = json.JSONDecoder().raw_decode(calls[4][calls[4].index("{") :])[0]
+    assert "UNRESOLVED_DAEMON_COLLISION" in calls[4]
+    ch4_payload = json.JSONDecoder().raw_decode(calls[5][calls[5].index("{") :])[0]
     wakeups = {row["entity_id"]: row for row in ch4_payload["wakeup_candidates"]}
     assert wakeups["longline:dormant-clue"]["path"] == [
         "北港",

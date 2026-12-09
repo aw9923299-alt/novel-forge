@@ -30,6 +30,7 @@ from .checkpoints import (
 )
 from .commit_coordinator import locked_artifact_reader
 from .storage import VNextStore
+from .preflight import PreflightReport, PreflightRejectedError, run_prelock_preflight
 from .volume_diagnostics import VolumeDiagnosticReport
 from .world_engine import ImmutableChapterError, WorldReplayEngine
 
@@ -49,6 +50,7 @@ class LockResult(Contract):
     volume_ast: VolumeAST
     replay_report: ReplayReport
     locked_chapters: list[int]
+    preflight: PreflightReport | None = None
     ast_sha256: str
 
 
@@ -358,6 +360,10 @@ def lock_chapters(
     chapter_nos: list[int] | None = None,
     sliding_lock_count: int | None = None,
     blueprint: "BookBlueprint | None" = None,
+    *,
+    pre_audit: bool = False,
+    story_store=None,
+    llm=None,
 ) -> LockResult:
     replay = WorldReplayEngine.replay_volume(base_state, volume_ast, blueprint)
     if not replay.is_clean:
@@ -370,6 +376,19 @@ def lock_chapters(
             locked_chapters=[],
             ast_sha256=canonical_sha256(volume_ast.model_dump(mode="json")),
         )
+    preflight = run_prelock_preflight(
+        volume_ast,
+        base_state,
+        blueprint,
+        targets,
+        pre_audit=pre_audit,
+        store=store,
+        story_store=story_store,
+        llm=llm,
+        replay_report=replay,
+    )
+    if preflight.status != "PASS":
+        raise PreflightRejectedError(preflight)
     target_set = set(targets)
     trial = volume_ast.model_copy(deep=True)
     trial.ast_revision += 1
@@ -390,6 +409,7 @@ def lock_chapters(
         volume_ast=trial,
         replay_report=replay,
         locked_chapters=targets,
+        preflight=preflight,
         ast_sha256=digest,
     )
 

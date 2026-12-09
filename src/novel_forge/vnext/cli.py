@@ -93,6 +93,11 @@ def make_parser() -> argparse.ArgumentParser:
     )
     parsed["import-edit"].add_argument("--chapter", type=_positive, required=True)
     parsed["import-edit"].add_argument("--file", type=Path, required=True)
+    parsed["lock"].add_argument(
+        "--pre-audit",
+        action="store_true",
+        help="确定性检查通过后，复核待锁章骨架并缓存结果",
+    )
     lock_targets = parsed["lock"].add_mutually_exclusive_group()
     lock_targets.add_argument("--chapters", type=_chapters)
     lock_targets.add_argument("--sliding", type=_positive)
@@ -139,6 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         llm = (
             _DeferredStageClient(v2)
             if args.command == "compile-volume"
+            or (args.command == "lock" and args.pre_audit)
             or (args.command == "render" and not args.rebuild_exports)
             else None
         )
@@ -198,7 +204,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"修订 {updated.ast_revision}")
             elif args.command == "lock":
                 result = lock_chapters(
-                    ast, base, vnext, args.chapters, args.sliding, blueprint
+                    ast,
+                    base,
+                    vnext,
+                    args.chapters,
+                    args.sliding,
+                    blueprint,
+                    pre_audit=args.pre_audit,
+                    story_store=v2,
+                    llm=llm,
                 )
                 print(
                     f"修订 {result.volume_ast.ast_revision}，锁定章 {result.locked_chapters}"

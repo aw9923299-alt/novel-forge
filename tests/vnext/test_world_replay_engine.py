@@ -50,6 +50,15 @@ def test_readonly_tide_blueprint_bridge(tide_blueprint):
 
 def test_25_chapters_100_scenes_400_events(tide_blueprint, make_event):
     base = bootstrap_world_from_blueprint(tide_blueprint)
+    from novel_forge.vnext import EpistemicEdge
+
+    base.epistemic_edges[epistemic_key("CHAR-01", "GT-01")] = EpistemicEdge(
+        holder_id="CHAR-01",
+        fact_id="GT-01",
+        stance="TRUE_KNOWN",
+        believed_content=base.facts["GT-01"],
+        source_chapter=0,
+    )
     chapters = []
     for number in range(1, 26):
         region = "北港" if number % 2 else "南港"
@@ -168,6 +177,7 @@ def test_25_chapters_100_scenes_400_events(tide_blueprint, make_event):
 
 def test_four_precondition_forms_and_atomic_rejection(tide_blueprint, make_event):
     state = bootstrap_world_from_blueprint(tide_blueprint)
+    state.revealed_truths["GT-01"] = 1
     belief = make_event(
         "SET_BELIEF",
         {"holder_id": "CHAR-01", "fact_id": "GT-01", "stance": "TRUE_KNOWN"},
@@ -179,6 +189,7 @@ def test_four_precondition_forms_and_atomic_rejection(tide_blueprint, make_event
     event = make_event(
         "MUTATE_RESOURCE",
         {"owner_id": "CHAR-01", "resource_key": "salt", "delta": -1},
+        event_id="salt-spend",
         preconditions=[
             "prop:PROP-SEAL.holder==CHAR-01",
             "actor:CHAR-01.status==ALIVE",
@@ -191,6 +202,7 @@ def test_four_precondition_forms_and_atomic_rejection(tide_blueprint, make_event
     before = state.model_copy(deep=True)
     broken = event.model_copy(
         update={
+            "event_id": "different-spend",
             "preconditions": [
                 "prop:PROP-SEAL.holder==CHAR-03",
                 "actor:CHAR-01.status==DEAD",
@@ -198,7 +210,7 @@ def test_four_precondition_forms_and_atomic_rejection(tide_blueprint, make_event
                 "resource:CHAR-01.salt>=4.5",
                 "resource:CHAR-01.salt>=NaN",
                 "invalid assertion",
-            ]
+            ],
         }
     )
     assert [v.code for v in WorldEngine.apply_event(state, broken)] == [

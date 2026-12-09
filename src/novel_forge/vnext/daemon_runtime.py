@@ -1,6 +1,7 @@
 """INVARIANT: Daemons see scoped observations and can only propose future moves."""
 
 from collections.abc import Iterable
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import quote
 
@@ -10,22 +11,28 @@ from novel_forge.v2.llm_port import LLMClient
 from novel_forge.v2.models import BookBlueprint
 
 from .blueprint_bridge import blueprint_truth_windows
+from .epistemic_guard import effect_digest, event_entity_fields
 from .models import (
     ArbitrationDecision,
     ChapterIR,
+    CollisionOutcome,
     Contract,
+    DaemonExecutionMode,
     DaemonMoveProposal,
     DaemonProfile,
     DaemonTrigger,
     DaemonTurnRecord,
     DaemonVisibility,
     DirectorState,
+    Identifier,
     Positive,
     VolumeAST,
     WorldEvent,
     WorldState,
     canonical_sha256,
+    add_resource_amounts,
 )
+from .preflight import check_collision_outcomes
 from .prompting import (
     DEFAULT_PROMPTS,
     normalize_event_payload,
@@ -110,7 +117,7 @@ def select_triggered_daemons(
     for daemon in sorted(daemons, key=lambda item: item.daemon_id):
         actor = world_state.actors.get(daemon.actor_id)
         last = last_triggered_chapter.get(daemon.daemon_id, 0)
-        if actor is None or actor.status == "DEAD" or last >= chapter_no:
+        if actor is None or actor.status in {"DEAD", "CAPTURED"} or last >= chapter_no:
             continue
         if refs.intersection(daemon.watched_entities):
             triggered.append((daemon, "EVENT_INTERRUPT"))
@@ -133,6 +140,25 @@ def normalized_daemon_events(proposal: DaemonMoveProposal) -> list[WorldEvent]:
         WorldEvent.model_validate(
             {
                 **event.model_dump(),
+                **(
+                    {
+                        "operation_id": proposal.operation_id,
+                        "effect_id": event.effect_id or event.event_id,
+                    }
+                    if proposal.operation_id
+                    else {}
+                ),
+                "actor_id": (
+                    proposal.executor_id
+                    if proposal.execution_mode == "DELEGATED_AGENT"
+                    else None
+                )
+                if (
+                    proposal.execution_mode != "SELF"
+                    and event.actor_id == proposal.initiator_id
+                    and event.op not in {"MOVE_ACTOR", "ACTOR_STATUS"}
+                )
+                else event.actor_id,
                 "chapter_no": proposal.execute_at_chapter,
                 "scene_no": None,
                 "origin": "OFF_SCREEN_DAEMON" if covert else "ON_SCREEN",
@@ -145,6 +171,221 @@ def normalized_daemon_events(proposal: DaemonMoveProposal) -> list[WorldEvent]:
     ]
 
 
+def _available_balances(owner, balances, reserved):
+    return {
+        key: str(
+            add_resource_amounts(
+                Decimal(str(balance)),
+                reserved.get((owner, key), Decimal(0)).copy_negate(),
+            )
+        )
+        for key, balance in balances.items()
+    }
+
+
+def _claims(proposal):
+    # A credit inside the same atomic proposal may fund a later debit. Reserve its
+    # peak shortfall; credits from *other* unexecuted proposals are unavailable.
+    props, costs, net = set(), {}, {}
+    for event in sorted(proposal.planned_events, key=lambda item: item.seq_in_chapter):
+        p = event.payload
+        if event.op in {"TRANSFER_PROP", "PLANT_LATENT_PROP"} and isinstance(
+            p.get("prop_id"), str
+        ):
+            props.add(p["prop_id"])
+        if event.op != "MUTATE_RESOURCE":
+            continue
+        owner, key = p.get("owner_id"), p.get("resource_key")
+        if not isinstance(owner, str) or not isinstance(key, str):
+            continue
+        try:
+            delta = Decimal(str(p.get("delta")))
+        except InvalidOperation:
+            continue  # WorldEngine rejects the malformed event before reservation.
+        if delta.is_finite():
+            account = (owner, key)
+            net[account] = add_resource_amounts(net.get(account, Decimal(0)), delta)
+            if net[account] < 0:
+                costs[account] = max(
+                    costs.get(account, Decimal(0)), net[account].copy_abs()
+                )
+    return props, costs
+
+
+def _reserve(proposal, reserved_props, reserved_resources):
+    props, costs = _claims(proposal)
+    for prop in props:
+        reserved_props[prop] = proposal.operation_id or proposal.turn_id
+    for key, cost in costs.items():
+        reserved_resources[key] = add_resource_amounts(
+            reserved_resources.get(key, Decimal(0)), cost
+        )
+
+
+def _reservation_conflict(proposal, world, reserved_props, reserved_resources):
+    props, costs = _claims(proposal)
+    if props.intersection(reserved_props):
+        return ArbitrationDecision(
+            status="REJECTED_CONFLICT", reason="道具已被另一笔未完成的行动预约。"
+        )
+    for (owner, key), cost in costs.items():
+        balance = Decimal(str(world.resources.get(owner, {}).get(key, 0)))
+        if (
+            add_resource_amounts(cost, reserved_resources.get((owner, key), Decimal(0)))
+            > balance
+        ):
+            return ArbitrationDecision(
+                status="REJECTED_RESOURCE",
+                reason="INSUFFICIENT_RESOURCE: 可用余额不足以覆盖已有预约与本次扣款。",
+            )
+    return None
+
+
+def _executor_error(move, world, profiles):
+    if move.execution_mode == "PRE_DEPLOYED_TRAP":
+        return ""
+    if move.execution_mode == "DELEGATED_AGENT":
+        who = move.executor_id
+    else:
+        who = (
+            move.initiator_id
+            or profiles.get(move.daemon_id)
+            or move.daemon_id.removeprefix("daemon:")
+        )
+    actor = world.actors.get(who)
+    if actor is None or actor.status in {"DEAD", "CAPTURED"}:
+        return f"EXECUTOR_UNAVAILABLE: {who} {actor.status if actor else 'UNKNOWN'}"
+    return ""
+
+
+def prepare_due_moves(moves, world, blueprint, number, volume_end, profiles):
+    """Recheck complete proposals in a scratch prefix before exposing due effects to Pass 1."""
+    actors = {p.daemon_id: p.actor_id for p in profiles}
+    projected = world.model_copy(deep=True)
+    accepted, cancelled = [], []
+    reserved_props, reserved_resources = {}, {}
+    windows = blueprint_truth_windows(blueprint) if blueprint else {}
+    for move in sorted(
+        moves, key=lambda m: (m.triggered_at_chapter, m.daemon_id, m.turn_id)
+    ):
+        if move.status != "RESERVED" or move.arbitration_status == "REJECTED":
+            continue
+        if move.visibility != "COVERT_OFFSCREEN" and not move.collision_id:
+            move.collision_id = f"collision:{move.operation_id or move.turn_id}"
+        reason = _executor_error(move, projected, actors)
+        if not reason and move.initiator_id:
+            initiator = projected.actors.get(move.initiator_id)
+            for event in move.planned_events:
+                if event.op == "MUTATE_RESOURCE":
+                    owner = event.payload.get("owner_id")
+                    if owner != move.initiator_id and not (
+                        initiator
+                        and owner == initiator.faction_id
+                        and owner in projected.factions
+                    ):
+                        reason = (
+                            "RESOURCE_AUTHORIZATION_LOST: 执行时缺少该账户的支配权。"
+                        )
+                        break
+        if not reason:
+            decision = DaemonArbitrator.arbitrate(
+                move,
+                projected,
+                blueprint,
+                number - 1,
+                volume_end,
+                reserved_props=reserved_props,
+                reserved_resources=reserved_resources,
+            )
+            if not decision.accepted:
+                reason = decision.reason
+        if reason:
+            move.status, move.terminal_reason = "CANCELLED", reason
+            cancelled.append(move)
+            continue
+        if move.visibility == "COVERT_OFFSCREEN":
+            # The same sandbox-validated events are applied in this prefix for the next due proposal.
+            for event in normalized_daemon_events(move):
+                WorldEngine.apply_event(projected, event, windows)
+        else:
+            _reserve(move, reserved_props, reserved_resources)
+        accepted.append(move)
+    return accepted, cancelled
+
+
+def _collision_contract(move):
+    return {
+        "collision_id": move.collision_id,
+        "operation_id": move.operation_id,
+        "effects": [
+            {
+                "op": event.op,
+                "entities": sorted(set(event_entity_fields(event).values())),
+                "effect_digest": effect_digest(event),
+                "effect_id": event.effect_id or event.event_id,
+            }
+            for event in normalized_daemon_events(move)
+        ],
+    }
+
+
+def collision_violations(chapter, moves, cancelled=(), *, bind=False):
+    obligations = [_collision_contract(move) for move in moves if move.collision_id]
+    obligations.extend(
+        {**_collision_contract(move), "terminal_reason": move.terminal_reason}
+        for move in cancelled
+        if move.collision_id
+    )
+    return check_collision_outcomes(chapter, obligations, bind=bind)
+
+
+def record_settlements(ast, chapter, accepted, cancelled):
+    outcomes = {row.collision_id: row for row in chapter.resolved_collisions}
+    contracts, records = [], []
+    for move in [*accepted, *cancelled]:
+        if move.collision_id:
+            contract = _collision_contract(move)
+            if move.status == "CANCELLED":
+                contract["terminal_reason"] = move.terminal_reason
+            contracts.append(contract)
+        if move.status == "RESERVED":
+            outcome = outcomes.get(move.collision_id)
+            move.status = outcome.status if outcome else "EXECUTED"
+            move.terminal_reason = outcome.reason if outcome else ""
+        records.append(
+            {
+                key: getattr(move, key)
+                for key in (
+                    "operation_id",
+                    "collision_id",
+                    "daemon_id",
+                    "status",
+                    "terminal_reason",
+                )
+            }
+        )
+    if contracts:
+        ast.roadmap.setdefault("daemon_collision_obligations", {})[
+            str(chapter.chapter_no)
+        ] = contracts
+    if records:
+        ast.roadmap.setdefault("daemon_settlements", {})[str(chapter.chapter_no)] = (
+            records
+        )
+
+
+def append_host_cancellations(chapter, cancelled):
+    chapter.resolved_collisions.extend(
+        CollisionOutcome(
+            collision_id=move.collision_id,
+            status="CANCELLED",
+            reason=move.terminal_reason,
+        )
+        for move in cancelled
+        if move.collision_id
+    )
+
+
 class DaemonArbitrator:
     @staticmethod
     def arbitrate(
@@ -153,6 +394,9 @@ class DaemonArbitrator:
         blueprint: BookBlueprint | None,
         current_chapter: int,
         volume_end: int,
+        *,
+        reserved_props=None,
+        reserved_resources=None,
     ) -> ArbitrationDecision:
         execute = proposal.execute_at_chapter
         if execute is None or not current_chapter < execute <= volume_end:
@@ -171,6 +415,10 @@ class DaemonArbitrator:
             return ArbitrationDecision(
                 status="REJECTED_INVALID", reason="离屏行动须有可执行事件。"
             )
+        if conflict := _reservation_conflict(
+            proposal, world_state, reserved_props or {}, reserved_resources or {}
+        ):
+            return conflict
         events = normalized_daemon_events(proposal)
         if len({event.event_id for event in events}) != len(events) or len(
             {event.seq_in_chapter for event in events}
@@ -216,6 +464,18 @@ class DaemonArbitrator:
 
 
 class _Move(Contract):
+    execution_mode: DaemonExecutionMode = "SELF"
+    executor_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def _executor_required(self):
+        if (
+            self.execution_mode == "DELEGATED_AGENT"
+            and not (self.executor_id or "").strip()
+        ):
+            raise ValueError("DELEGATED_AGENT requires executor_id")
+        return self
+
     execute_at_chapter: Positive
     visibility: DaemonVisibility
     rationale: str
@@ -291,6 +551,16 @@ class DaemonRuntime:
             for event in item.ordered_events()
         ]
         records = []
+        reserved_props: dict[str, str] = {}
+        reserved_resources: dict[tuple[str, str], Decimal] = {}
+        for waiting in director_state.pending_daemon_moves:
+            if (
+                waiting.status == "RESERVED"
+                and waiting.arbitration_status != "REJECTED"
+                and waiting.execute_at_chapter
+                and waiting.execute_at_chapter > chapter_no
+            ):
+                _reserve(waiting, reserved_props, reserved_resources)
         for daemon, trigger in select_triggered_daemons(
             chapter_no,
             chapter,
@@ -299,7 +569,11 @@ class DaemonRuntime:
             director_state.last_triggered_chapter,
         ):
             view = self.fog_projector.project_view(
-                world_state, daemon.actor_id, events, set(daemon.watched_entities)
+                world_state,
+                daemon.actor_id,
+                events,
+                set(daemon.watched_entities),
+                watched_regions=set(daemon.watched_regions),
             )
             # SECURITY: Also redact protected literals in operator-authored daemon objectives and constraints.
             believed = {edge.believed_content for edge in view.beliefs}
@@ -312,8 +586,29 @@ class DaemonRuntime:
                     else text
                 )
 
+            # Share only an actor's registered faction account. No other actor balance is exposed.
+            faction_id = view.public_faction.faction_id if view.public_faction else None
+            faction_balances = (
+                {
+                    key: value
+                    for key, value in world_state.resources.get(faction_id, {}).items()
+                    if safe(key)
+                }
+                if faction_id
+                else {}
+            )
+            resource_accounts = {daemon.actor_id: view.controlled_resources}
+            if faction_balances:
+                resource_accounts[faction_id] = faction_balances
+            # A daemon can name people it met in a scene without consulting the full cast roster.
+            encountered = {
+                member
+                for scene in chapter.scenes
+                if daemon.actor_id in scene.cast_ids
+                for member in scene.cast_ids
+            }
             scope = {
-                "actor_ids": [view.actor.actor_id],
+                "actor_ids": sorted(encountered | {daemon.actor_id}),
                 "prop_ids": sorted(view.controlled_props),
                 "faction_ids": [view.public_faction.faction_id]
                 if view.public_faction
@@ -324,8 +619,24 @@ class DaemonRuntime:
             for number in range(1, 2 + min(max(max_retries, 0), 1)):
                 context = {
                     "fog": view.model_dump(mode="json"),
-                    "controlled_resource_balances": view.controlled_resources,
+                    "controlled_resource_balances": view.model_dump(mode="json")[
+                        "controlled_resources"
+                    ],
                     "legal_entity_ids": scope,
+                    "available_faction_account": {
+                        "owner_id": faction_id,
+                        "balances": _available_balances(
+                            faction_id, faction_balances, reserved_resources
+                        ),
+                    }
+                    if faction_balances
+                    else {},
+                    "available_props": sorted(
+                        set(view.controlled_props) - reserved_props.keys()
+                    ),
+                    "available_resource_balances": _available_balances(
+                        daemon.actor_id, view.controlled_resources, reserved_resources
+                    ),
                     "objective": safe(daemon.objective),
                     "constraints": [safe(text) for text in daemon.constraints],
                     "trigger": trigger,
@@ -362,8 +673,16 @@ class DaemonRuntime:
                     proposal_data = move.model_dump(exclude={"planned_events"})
                     # INVARIANT: Escaping the full daemon ID avoids aliases between slugs.
                     namespace = f"dm:{quote(daemon.daemon_id, safe='')}:ch{chapter_no}_to_{move.execute_at_chapter}:a{number}"
+                    proposal_data["operation_id"] = namespace
                     proposal_data["proposed_events"] = [
-                        event.model_copy(update={"event_id": f"{namespace}:{index}"})
+                        event.model_copy(
+                            update={
+                                "event_id": f"{namespace}:{index}",
+                                "operation_id": namespace,
+                                "effect_id": f"{namespace}:{index}",
+                                "references_operation_id": None,
+                            }
+                        )
                         for index, event in enumerate(move.planned_events, 1)
                     ]
                 except (ValueError, RecursionError) as error:
@@ -374,6 +693,7 @@ class DaemonRuntime:
                 proposal = DaemonMoveProposal(
                     turn_id=f"{daemon.daemon_id}:{chapter_no}:{number}",
                     daemon_id=daemon.daemon_id,
+                    initiator_id=daemon.actor_id,
                     triggered_at_chapter=chapter_no,
                     trigger_reason=trigger,
                     fog_of_war_sha256=view.fog_of_war_sha256,
@@ -384,18 +704,23 @@ class DaemonRuntime:
                     decision = ArbitrationDecision(
                         status="REJECTED_INVALID", reason="提案 JSON 校验失败。"
                     )
+                elif error := _executor_error(proposal, world_state, {}):
+                    decision = ArbitrationDecision(
+                        status="REJECTED_GUARDRAIL", reason=error
+                    )
                 elif any(
                     event.op == "MUTATE_RESOURCE"
                     and (
-                        event.payload.get("owner_id") != view.actor.actor_id
-                        or event.payload.get("resource_key")
-                        not in view.controlled_resources
+                        not isinstance(event.payload.get("owner_id"), str)
+                        or not isinstance(event.payload.get("resource_key"), str)
+                        or event.payload["resource_key"]
+                        not in resource_accounts.get(event.payload["owner_id"], {})
                     )
                     for event in proposal.planned_events
                 ):
                     decision = ArbitrationDecision(
                         status="REJECTED_RESOURCE",
-                        reason="MUTATE_RESOURCE.payload.owner_id / resource_key 必须是自身及列出的可控资源。",
+                        reason="MUTATE_RESOURCE.payload.owner_id / resource_key 须匹配自己的可控资源或已列出的所属势力账户。",
                     )
                 else:
                     decision = self.arbitrator.arbitrate(
@@ -404,7 +729,14 @@ class DaemonRuntime:
                         blueprint,
                         chapter_no,
                         volume_ast.chapter_end,
+                        reserved_props=reserved_props,
+                        reserved_resources=reserved_resources,
                     )
+                proposal.status = "RESERVED" if decision.accepted else "PROPOSED"
+                if decision.accepted:
+                    _reserve(proposal, reserved_props, reserved_resources)
+                    if proposal.visibility != "COVERT_OFFSCREEN":
+                        proposal.collision_id = f"collision:{proposal.operation_id}"
                 proposal.decision = decision
                 proposal.arbitration_status = (
                     "ACCEPTED" if decision.accepted else "REJECTED"

@@ -162,6 +162,17 @@ def test_materialization_after_commit_recovers_from_database_without_any_model(
         actor.last_active_chapter = 1
     seal = initial.props["PROP-SEAL"]
     seal.holder_id, seal.last_changed_chapter = "CHAR-03", 1
+    initial.executed_operations[("event-1-0", "event-1-0")] = canonical_sha256(
+        {
+            "op": "TRANSFER_PROP",
+            "payload": {
+                "prop_id": "PROP-SEAL",
+                "from_holder_id": "CHAR-01",
+                "to_holder_id": "CHAR-03",
+                "region": "",
+            },
+        }
+    )
     assert pairs[1]["entry_state_hash"] == canonical_sha256(
         initial.model_dump(mode="json")
     )

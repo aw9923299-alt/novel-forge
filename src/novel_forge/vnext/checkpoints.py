@@ -15,7 +15,9 @@ from novel_forge.v2.models import AuditIssue, ChapterArtifact
 
 from .models import ChapterIR, Contract, canonical_sha256
 
-Phase = Literal["pass0", "pass1", "pass4_scene", "pass4_audit", "pass4_commit"]
+Phase = Literal[
+    "pass0", "pass1", "pass3_preflight", "pass4_scene", "pass4_audit", "pass4_commit"
+]
 CheckpointStatus = Literal["IN_PROGRESS", "COMPLETED", "STALE", "FAILED"]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Name = Annotated[str, Field(min_length=1)]
@@ -41,6 +43,33 @@ class RunCheckpoint(Contract):
         if self.status == "COMPLETED" and not self.output_digest:
             raise ValueError("completed checkpoint requires an output digest")
         return self
+
+
+# The v3.3 schema has five physical phases. Its native audit units are "chapter:round".
+_PREFLIGHT_UNIT = "@vnext/preflight/"
+_ESCAPED_AUDIT = "@vnext/audit/"
+
+
+def sql_checkpoint_unit(phase: Phase, unit_id: str) -> tuple[str, str]:
+    if phase == "pass3_preflight":
+        return "pass4_audit", _PREFLIGHT_UNIT + unit_id
+    if phase == "pass4_audit" and unit_id.startswith((_PREFLIGHT_UNIT, _ESCAPED_AUDIT)):
+        return phase, _ESCAPED_AUDIT + unit_id
+    return phase, unit_id
+
+
+def checkpoint_from_sql(data: dict) -> RunCheckpoint:
+    if data["phase"] == "pass4_audit":
+        unit = data["unit_id"]
+        if unit.startswith(_PREFLIGHT_UNIT):
+            data = dict(
+                data,
+                phase="pass3_preflight",
+                unit_id=unit.removeprefix(_PREFLIGHT_UNIT),
+            )
+        elif unit.startswith(_ESCAPED_AUDIT):
+            data = dict(data, unit_id=unit.removeprefix(_ESCAPED_AUDIT))
+    return RunCheckpoint.model_validate(data)
 
 
 def stage_route(client, stage: str) -> dict[str, JsonValue]:

@@ -12,6 +12,7 @@ from .lowering import (
     derive_v2_entity_events,
     world_state_to_v2_ledger,
 )
+from .preflight import PreflightReport, PreflightRejectedError, run_prelock_preflight
 from .volume_context import VolumeContext, build_volume_context
 from .reconciler import LLMChapterReconciler
 from .rendering import ChapterNotLockedError, Pass4RenderReport
@@ -41,6 +42,7 @@ from .models import (
     ActorStatus,
     ArbitrationDecision,
     ArbitrationStatus,
+    AutoTravelRecord,
     BackPatchAttemptResult,
     BackPatchBatchReport,
     BackPatchDirective,
@@ -52,6 +54,7 @@ from .models import (
     ChapterBeatSpec,
     ChapterLifecycle,
     ChapterSnapshotMeta,
+    CollisionOutcome,
     DaemonMoveProposal,
     DaemonProfile,
     DaemonTurnRecord,
@@ -115,6 +118,7 @@ from .volume_diagnostics import (
 __all__ = [
     "ArbitrationDecision",
     "ArbitrationStatus",
+    "AutoTravelRecord",
     "ChapterBeatSpec",
     "ChapterCompilationError",
     "ChapterNotLockedError",
@@ -126,6 +130,9 @@ __all__ = [
     "DaemonVisibility",
     "LLMChapterReconciler",
     "Pass4RenderReport",
+    "PreflightReport",
+    "PreflightRejectedError",
+    "run_prelock_preflight",
     "VolumeCompiler",
     "VolumeCompileSummary",
     "VolumeContext",
@@ -152,6 +159,7 @@ __all__ = [
     "ChapterLifecycle",
     "ChapterReconciler",
     "ChapterSnapshotMeta",
+    "CollisionOutcome",
     "DaemonMoveProposal",
     "DaemonProfile",
     "DiagnosticCode",

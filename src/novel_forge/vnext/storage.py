@@ -11,7 +11,13 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .checkpoints import Phase, RunCheckpoint
+from .checkpoints import (
+    Phase,
+    RunCheckpoint,
+    _PREFLIGHT_UNIT,
+    checkpoint_from_sql,
+    sql_checkpoint_unit,
+)
 from .volume_context import terminal_volume_digest, has_frozen_evidence
 from .models import (
     BackPatchDirective,
@@ -597,7 +603,9 @@ class PostgresVNextStore:
                     status = EXCLUDED.status, updated_at = clock_timestamp()
                 """,
                 (
-                    *key,
+                    cp.book_id,
+                    cp.volume_no,
+                    *sql_checkpoint_unit(cp.phase, cp.unit_id),
                     cp.run_key,
                     cp.input_digest,
                     cp.base_commit_digest,
@@ -615,9 +623,9 @@ class PostgresVNextStore:
         row = cursor.execute(
             """SELECT to_jsonb(c) - 'updated_at' AS receipt FROM novel_forge_vnext.run_checkpoints c
                WHERE book_id=%s AND volume_no=%s AND phase=%s AND unit_id=%s""",
-            (book_id, volume_no, phase, unit_id),
+            (book_id, volume_no, *sql_checkpoint_unit(phase, unit_id)),
         ).fetchone()
-        return RunCheckpoint.model_validate(row["receipt"]) if row else None
+        return checkpoint_from_sql(row["receipt"]) if row else None
 
     def get_checkpoint(
         self, book_id: str, volume_no: int, phase: Phase, unit_id: str
@@ -628,14 +636,26 @@ class PostgresVNextStore:
     def list_checkpoints(
         self, book_id: str, volume_no: int, phase: Phase | None = None
     ) -> list[RunCheckpoint]:
+        sql_phase = "pass4_audit" if phase == "pass3_preflight" else phase
         with self._cursor() as cursor:
             rows = cursor.execute(
                 """SELECT to_jsonb(c) - 'updated_at' AS receipt FROM novel_forge_vnext.run_checkpoints c
                    WHERE book_id=%s AND volume_no=%s AND (%s::text IS NULL OR phase=%s)
-                   ORDER BY phase COLLATE "C", unit_id COLLATE "C" """,
-                (book_id, volume_no, phase, phase),
+                     AND (%s::text IS NULL OR phase<>'pass4_audit' OR starts_with(unit_id,%s)=%s)""",
+                (
+                    book_id,
+                    volume_no,
+                    sql_phase,
+                    sql_phase,
+                    phase,
+                    _PREFLIGHT_UNIT,
+                    phase == "pass3_preflight",
+                ),
             ).fetchall()
-        return [RunCheckpoint.model_validate(row["receipt"]) for row in rows]
+        return sorted(
+            (checkpoint_from_sql(row["receipt"]) for row in rows),
+            key=lambda cp: (cp.phase, cp.unit_id),
+        )
 
     def invalidate_checkpoints(
         self,
@@ -644,13 +664,27 @@ class PostgresVNextStore:
         phase: Phase,
         unit_ids: Iterable[str] | None = None,
     ) -> None:
-        wanted = list(unit_ids) if unit_ids is not None else None
+        sql_phase = "pass4_audit" if phase == "pass3_preflight" else phase
+        wanted = (
+            [sql_checkpoint_unit(phase, unit)[1] for unit in unit_ids]
+            if unit_ids is not None
+            else None
+        )
         with self._write_volume(book_id, volume_no) as cursor:
             cursor.execute(
                 """UPDATE novel_forge_vnext.run_checkpoints SET status='STALE', updated_at=clock_timestamp()
                    WHERE book_id=%s AND volume_no=%s AND phase=%s AND (%s::text[] IS NULL OR unit_id=ANY(%s::text[]))
+                   AND (phase<>'pass4_audit' OR starts_with(unit_id,%s)=%s)
                    AND status <> 'STALE' AND NOT (phase='pass4_commit' AND status='COMPLETED')""",
-                (book_id, volume_no, phase, wanted, wanted),
+                (
+                    book_id,
+                    volume_no,
+                    sql_phase,
+                    wanted,
+                    wanted,
+                    _PREFLIGHT_UNIT,
+                    phase == "pass3_preflight",
+                ),
             )
 
     def ensure_schema(self) -> None:
@@ -956,10 +990,15 @@ class PostgresVNextStore:
             rows = cursor.execute(
                 prefix
                 + """
-                SELECT e.event_id, e.chapter_no, e.scene_no, e.seq_in_chapter, e.origin, e.op,
-                       e.actor_id, e.region, e.entity_refs, e.payload_json AS payload,
-                       e.preconditions, e.observable_tell
+                SELECT COALESCE(
+                    jsonb_path_query_first(c.chapter_ir_json, '$.events[*] ? (@.event_id == $id)', identity.vars),
+                    jsonb_path_query_first(c.chapter_ir_json, '$.offscreen_events[*] ? (@.event_id == $id)', identity.vars),
+                    jsonb_path_query_first(c.chapter_ir_json, '$.scenes[*].events[*] ? (@.event_id == $id)', identity.vars)
+                ) AS canonical_event
                 FROM novel_forge_vnext.world_events AS e
+                JOIN novel_forge_vnext.volume_ir_chapters AS c
+                    USING (book_id, volume_no, ast_revision, chapter_no)
+                CROSS JOIN LATERAL (SELECT jsonb_build_object('id', e.event_id) AS vars) AS identity
                 WHERE e.book_id = %s AND e.chapter_no < %s AND """
                 + restriction
                 + """
@@ -977,7 +1016,8 @@ class PostgresVNextStore:
                     limit,
                 ),
             ).fetchall()
-        return [WorldEvent.model_validate(row) for row in rows]
+        # The event index selects hits. The chapter JSON preserves visibility and operation evidence.
+        return [WorldEvent.model_validate(row["canonical_event"]) for row in rows]
 
     def save_back_patch(
         self, book_id: str, volume_no: int, ast_revision: int, patch: BackPatchDirective

@@ -21,12 +21,17 @@ from .blueprint_bridge import (
 from .daemon_runtime import (
     DaemonArbitrator,
     DaemonRuntime,
+    append_host_cancellations,
+    collision_violations,
+    prepare_due_moves,
+    record_settlements,
     derive_default_daemons,
     normalized_daemon_events,
     select_triggered_daemons,
 )
 from .director_gate import export_director_review
 from .lab_bridge import LabAdvisoryContext, render_pass0_advisory, render_pass1_advisory
+from .epistemic_guard import effect_digest
 from .lowering import chapter_ir_to_v2_plan_and_skeleton
 from .memory_wakeup import GraphWakeupEngine
 from .models import (
@@ -101,6 +106,34 @@ def _drop_offscreen_echoes(events: list, due_events: list[WorldEvent]) -> list:
             matches = signature == admitted[event.event_id]
         else:
             matches = signatures.count(signature) == 1
+        if not matches and event.operation_id is None and event.effect_id is None:
+            # A legacy model can repeat the proposed operation without its host-assigned IDs.
+            omit = {
+                "event_id",
+                "seq_in_chapter",
+                "operation_id",
+                "effect_id",
+                "observable_tell",
+            }
+            business = event.model_dump(mode="json", exclude=omit)
+            pool = (
+                [due for due in due_events if due.event_id == event.event_id]
+                if event.event_id in admitted
+                else due_events
+            )
+            matches = (
+                sum(
+                    due.model_dump(mode="json", exclude=omit) == business
+                    for due in pool
+                )
+                == 1
+            )
+        if not matches and event.operation_id is not None:
+            matches = any(
+                event.operation_key() == due.operation_key()
+                and effect_digest(event) == effect_digest(due)
+                for due in due_events
+            )
         if not matches:
             raise ValueError(
                 f"off-screen event {event.event_id} does not match an admitted daemon event; "
@@ -254,6 +287,16 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
     if chapter.offscreen_events:
         raise ValueError("only admitted daemon moves can supply offscreen_events")
     admitted_signatures = {_offscreen_signature(event) for event in due_events}
+    due_effects = [(due.operation_key(), effect_digest(due)) for due in due_events]
+    for event in chapter.ordered_events():
+        if event.origin != "ON_SCREEN" or event.references_operation_id:
+            continue
+        for key, digest in due_effects:
+            same_operation = event.operation_id is None or event.operation_id == key[0]
+            if same_operation and effect_digest(event) == digest:
+                raise ValueError(
+                    "chapter generation cannot emit admitted off-screen effects; use references_operation_id"
+                )
     if any(
         event.origin != "ON_SCREEN"
         or (
@@ -296,12 +339,38 @@ def _attach_offscreen(chapter: ChapterIR, due_events: list[WorldEvent]) -> Chapt
 
 
 def _claim_chapter_event_ids(chapter: ChapterIR, occupied: set[str]) -> ChapterIR:
-    by_sequence = {
-        event.seq_in_chapter: event.model_copy(
-            update={"event_id": claim_unique_id(event.event_id, occupied)}
-        )
-        for event in chapter.ordered_events()
-    }
+    by_sequence = {}
+    local_ids: dict[str, list[WorldEvent]] = {}
+    for event in chapter.ordered_events():
+        new_id = claim_unique_id(event.event_id, occupied)
+        updated = {"event_id": new_id}
+        evidence = event.payload.get("evidence_event_id")
+        if isinstance(evidence, str) and evidence in local_ids:
+            witnesses = local_ids[evidence]
+            if len(witnesses) != 1:
+                raise ValueError(f"ambiguous local evidence_event_id: {evidence}")
+            updated["payload"] = {
+                **event.payload,
+                "evidence_event_id": witnesses[0].event_id,
+            }
+        if new_id != event.event_id:
+            operation, effect = event.operation_key()
+            updated.update(operation_id=operation, effect_id=effect)
+        claimed = event.model_copy(update=updated)
+        by_sequence[event.seq_in_chapter] = claimed
+        local_ids.setdefault(event.event_id, []).append(claimed)
+    for outcome in chapter.resolved_collisions:
+        for index, original in enumerate(outcome.realization_event_ids):
+            matches = [
+                e.event_id
+                for e in local_ids.get(original, ())
+                if e.scene_no in outcome.scene_nos
+            ]
+            if len(matches) != 1:
+                raise ValueError(
+                    f"ambiguous or missing collision realization_event_id: {original}"
+                )
+            outcome.realization_event_ids[index] = matches[0]
     chapter.offscreen_events = [
         by_sequence[event.seq_in_chapter] for event in chapter.offscreen_events
     ]
@@ -378,6 +447,7 @@ class VolumeCompiler:
         return bound
 
     def _checkpoint(self, volume_no, phase, unit_id, base, inputs, stages):
+        version = "v3.3.2" if phase == "pass1" else "v3.3.1"
         stage_contracts = {}
         for prompt_name, stage_name in stages:
             stage_contracts[stage_name] = {
@@ -402,7 +472,7 @@ class VolumeCompiler:
             {
                 "inputs": inputs,
                 "contracts": stage_contracts,
-                "version": "v3.3.1",
+                "version": version,
                 "base_commit_digest": parent,
                 "effective_blueprint_digest": self.blueprint_sha256,
             }
@@ -416,7 +486,7 @@ class VolumeCompiler:
             input_digest=digest,
             base_commit_digest=parent,
             effective_blueprint_digest=self.blueprint_sha256,
-            stage_version="v3.3.1",
+            stage_version=version,
         )
 
     def _cached(self, expected, resume):
@@ -579,7 +649,14 @@ class VolumeCompiler:
 
     def _state_summary(self, state: WorldState, chapter_no: int) -> dict:
         view = state.model_dump(
-            mode="json", exclude={"facts", "epistemic_edges", "actor_region_visits"}
+            mode="json",
+            exclude={
+                "facts",
+                "epistemic_edges",
+                "actor_region_visits",
+                "executed_operations",
+                "evidence_events",
+            },
         )
         view["facts"] = {
             key: text
@@ -672,6 +749,14 @@ class VolumeCompiler:
                 volume_no,
                 input_world_sha256=canonical_sha256(world.model_dump(mode="json")),
             )
+            upcoming, cancelled = prepare_due_moves(
+                upcoming,
+                world,
+                self.blueprint,
+                beat.chapter_no,
+                roadmap.chapter_end,
+                self.daemons,
+            )
             chapter_inputs, due_events = self._chapter_inputs(
                 ast, world, beat, upcoming, wakeup
             )
@@ -708,6 +793,10 @@ class VolumeCompiler:
                     or chapter.lifecycle != "DRAFT_IR"
                 ):
                     raise ValueError("checkpoint chapter identity mismatch")
+                if violations := collision_violations(chapter, upcoming, cancelled):
+                    raise ValueError(
+                        f"checkpoint collision settlement mismatch: {violations}"
+                    )
                 trial = VolumeAST.model_validate(
                     {**ast.model_dump(), "chapters": [*ast.chapters, chapter]}
                 )
@@ -735,7 +824,10 @@ class VolumeCompiler:
                     port,
                     max_chapter_retries,
                     lab_advisory=guidance,
+                    due_moves=upcoming,
+                    host_cancelled=cancelled,
                 )
+            record_settlements(ast, chapter, upcoming, cancelled)
             ast.chapters.append(chapter)
             world = next_world
             history.events.extend(chapter.ordered_events())
@@ -915,6 +1007,11 @@ class VolumeCompiler:
             "wakeup_candidates": [
                 candidate.model_dump(mode="json") for candidate in candidates
             ],
+            "offscreen_operation_ids": list(
+                dict.fromkeys(
+                    event.operation_id or event.event_id for event in due_events
+                )
+            ),
             "offscreen_events_already_scheduled": [
                 event.model_dump(mode="json") for event in due_events
             ],
@@ -945,6 +1042,8 @@ class VolumeCompiler:
         max_retries,
         *,
         lab_advisory="",
+        due_moves=(),
+        host_cancelled=(),
     ):
         number = beat.chapter_no
         existing_event_ids = {
@@ -1006,6 +1105,14 @@ class VolumeCompiler:
                             + "、".join(missing)
                         )
                 chapter = elaborate_chapter_ir(chapter, world, self.blueprint)
+                append_host_cancellations(chapter, host_cancelled)
+                if violations := collision_violations(
+                    chapter, due_moves, host_cancelled, bind=True
+                ):
+                    context["feedback"] = [
+                        v.model_dump(mode="json") for v in violations
+                    ]
+                    continue
                 chapter = _claim_chapter_event_ids(chapter, existing_event_ids.copy())
                 chapter_ir_to_v2_plan_and_skeleton(chapter)
                 trial = VolumeAST.model_validate(

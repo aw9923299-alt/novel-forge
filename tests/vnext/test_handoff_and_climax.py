@@ -60,6 +60,18 @@ def test_climax_repair_cascades_with_latest_polished_tail(
                     entity_refs=["PROP-04"],
                 )
             ]
+    # The IR settles the judgement. The fake prose below still defers it and needs repair.
+    chapter.scenes[2].events.insert(
+        0,
+        make_event(
+            "MUTATE_RESOURCE",
+            {"owner_id": "CHAR-01", "resource_key": "salt", "delta": 1},
+            chapter=6,
+            scene_no=3,
+            seq=2,
+            event_id="award",
+        ),
+    )
     before = ["灰炉灭了火。"] * 15 + [
         "执事上堂。",
         "证物放在案前。",

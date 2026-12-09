@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation, localcontext
 from hashlib import sha256
-from json import dumps
+from json import dumps, loads
 from re import compile
 from typing import Annotated, Literal
 
@@ -16,6 +17,9 @@ from pydantic import (
     JsonValue,
     StringConstraints,
     field_validator,
+    field_serializer,
+    BeforeValidator,
+    PlainSerializer,
     model_validator,
 )
 
@@ -58,10 +62,13 @@ VolumeCompilationStatus = Literal[
     "AWAITING_DIRECTOR",
 ]
 DaemonVisibility = Literal["COVERT_OFFSCREEN", "DIRECT_COLLISION", "OVERT_PRESSURE"]
+DaemonExecutionMode = Literal["SELF", "DELEGATED_AGENT", "PRE_DEPLOYED_TRAP"]
+DaemonTerminalStatus = Literal["EXECUTED", "CANCELLED", "SUPERSEDED"]
 DaemonTrigger = Literal["PERIODIC_TICK", "EVENT_INTERRUPT"]
 ArbitrationStatus = Literal[
     "ACCEPTED_OFFSCREEN",
     "ACCEPTED_COLLISION",
+    "REJECTED_CONFLICT",
     "REJECTED_WINDOW",
     "REJECTED_RESOURCE",
     "REJECTED_GUARDRAIL",
@@ -73,7 +80,83 @@ Positive = Annotated[int, Field(ge=1)]
 Nonnegative = Annotated[int, Field(ge=0)]
 Identifier = Annotated[str, StringConstraints(min_length=1, strip_whitespace=True)]
 Region = Annotated[str, StringConstraints(strip_whitespace=True)]
+
+
+def _read_balance(raw):
+    if isinstance(raw, (str, Decimal)):
+        try:
+            return Decimal(raw)
+        except InvalidOperation as error:
+            raise ValueError("invalid decimal balance") from error
+    return raw
+
+
+def add_resource_amounts(left: Decimal, right: Decimal) -> Decimal:
+    # A large balance and a small debit must both fit in the arithmetic context.
+    places = min(left.as_tuple().exponent, right.as_tuple().exponent)
+    with localcontext() as ctx:
+        ctx.prec = max(ctx.prec, max(left.adjusted(), right.adjusted()) - places + 2)
+        return left + right
+
+
+def compact_balance(amount):
+    if not isinstance(amount, Decimal):
+        return amount
+    if amount == amount.to_integral_value():
+        return int(amount)
+    approx = float(amount)
+    return approx if Decimal(str(approx)) == amount else str(amount)
+
+
 Balance = int | FiniteFloat
+StoredBalance = Annotated[
+    int | FiniteFloat | Decimal,
+    BeforeValidator(_read_balance),
+    Field(ge=0),
+    PlainSerializer(compact_balance, return_type=int | float | str, when_used="json"),
+]
+AcquisitionChannel = Literal[
+    "WITNESSED", "CLUE_INSPECTED", "TOLD_BY_ACTOR", "PUBLIC_REVEAL", "INITIAL_BASELINE"
+]
+VisibilityScope = Literal[
+    "PUBLIC", "PARTICIPANTS_ONLY", "PRIVATE", "LOCATION_WITNESSES"
+]
+
+EVENT_PAYLOAD_FIELDS = {
+    "MOVE_ACTOR": {"actor_id", "location", "region"},
+    "TRANSFER_PROP": {
+        "prop_id",
+        "from_holder_id",
+        "from_location",
+        "to_holder_id",
+        "to_location",
+    },
+    "MUTATE_RESOURCE": {"owner_id", "resource_key", "delta", "unit"},
+    "SET_BELIEF": {
+        "holder_id",
+        "fact_id",
+        "stance",
+        "believed_content",
+        "confidence",
+        "evidence_event_id",
+        "evidence_clue_id",
+        "acquisition_channel",
+        "source_actor_id",
+    },
+    "CHANGE_RELATION": {"source_id", "target_id", "stance"},
+    "ADVANCE_CLOCK": {"elapsed_days_delta", "current_date"},
+    "PLANT_LATENT_CLUE": {
+        "clue_id",
+        "surface_desc",
+        "location",
+        "holder_id",
+        "fact_id",
+    },
+    "PLANT_LATENT_PROP": {"prop_id", "name", "holder_id", "location", "condition"},
+    "ACTOR_STATUS": {"actor_id", "status"},
+    "RESOLVE_TRUTH": {"truth_id", "clue_id"},
+}
+
 
 EVENT_ENTITY_FIELDS = frozenset(
     {
@@ -126,6 +209,19 @@ class Contract(BaseModel):
 
 class WorldEvent(Contract):
     event_id: Identifier
+    operation_id: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    effect_id: Identifier | None = Field(default=None, exclude_if=lambda v: v is None)
+    references_operation_id: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    visibility_scope: VisibilityScope = Field(
+        default="LOCATION_WITNESSES", exclude_if=lambda v: v == "LOCATION_WITNESSES"
+    )
+    observer_ids: list[Identifier] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     chapter_no: Positive
     scene_no: Positive | None = None
     seq_in_chapter: Nonnegative
@@ -137,6 +233,9 @@ class WorldEvent(Contract):
     payload: dict[str, JsonValue]
     preconditions: list[str] = Field(default_factory=list)
     observable_tell: str = ""
+
+    def operation_key(self) -> tuple[str, str]:
+        return self.operation_id or self.event_id, self.effect_id or self.event_id
 
     @model_validator(mode="after")
     def _index_entities(self) -> "WorldEvent":
@@ -203,6 +302,10 @@ class EpistemicEdge(Contract):
     believed_content: str
     source_chapter: Nonnegative
     confidence: float = Field(default=1.0, ge=0, le=1)
+    evidence_ref: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    acquisition_channel: AcquisitionChannel | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class LatentClue(Contract):
@@ -254,9 +357,7 @@ class WorldState(Contract):
     clock: WorldClockState = Field(default_factory=WorldClockState)
     actors: dict[str, ActorState] = Field(default_factory=dict)
     props: dict[str, PropRecord] = Field(default_factory=dict)
-    resources: dict[str, dict[str, Annotated[Balance, Field(ge=0)]]] = Field(
-        default_factory=dict
-    )
+    resources: dict[str, dict[str, StoredBalance]] = Field(default_factory=dict)
     factions: dict[str, FactionRecord] = Field(default_factory=dict)
     relations: dict[str, str] = Field(default_factory=dict)
     epistemic_edges: dict[str, EpistemicEdge] = Field(default_factory=dict)
@@ -265,6 +366,54 @@ class WorldState(Contract):
     revealed_truths: dict[str, Positive] = Field(default_factory=dict)
     progression: dict[str, ProgressionState] = Field(default_factory=dict)
     actor_region_visits: dict[str, ActorRegionVisit] = Field(default_factory=dict)
+    region_travel_days: dict[str, Annotated[int, Field(strict=True, ge=0)]] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
+
+    @field_validator("region_travel_days")
+    @classmethod
+    def _travel_routes(cls, value):
+        routes = {}
+        for route, days in value.items():
+            regions = [part.strip() for part in route.split("->")]
+            if (
+                len(regions) != 2
+                or not all(regions)
+                or (days == 0) != (regions[0] == regions[1])
+            ):
+                raise ValueError(f"invalid directed region travel time: {route}")
+            key = "->".join(regions)
+            if key in routes:
+                raise ValueError(f"duplicate region travel route: {key}")
+            routes[key] = days
+        return routes
+
+    resource_units: dict[str, str] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    executed_operations: dict[tuple[str, str], str] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+    evidence_events: dict[str, dict[str, JsonValue]] = Field(
+        default_factory=dict, exclude_if=lambda v: not v
+    )
+
+    @field_validator("executed_operations", mode="before")
+    @classmethod
+    def _decode_operations(cls, value):
+        if not isinstance(value, dict):
+            return value
+        return {
+            tuple(loads(key)) if isinstance(key, str) else key: digest
+            for key, digest in value.items()
+        }
+
+    @field_serializer("executed_operations", when_used="json")
+    def _encode_operations(self, operations):
+        return {
+            dumps(key, ensure_ascii=False, separators=(",", ":")): digest
+            for key, digest in operations.items()
+        }
 
     @field_validator("epistemic_edges", mode="before")
     @classmethod
@@ -326,6 +475,23 @@ class ArbitrationDecision(Contract):
 
 
 class DaemonMoveProposal(Contract):
+    operation_id: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    initiator_id: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    collision_id: Identifier | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    execution_mode: DaemonExecutionMode = Field(
+        default="SELF", exclude_if=lambda v: v == "SELF"
+    )
+    executor_id: Identifier | None = Field(default=None, exclude_if=lambda v: v is None)
+    status: Literal["PROPOSED", "RESERVED", "EXECUTED", "CANCELLED", "SUPERSEDED"] = (
+        Field(default="RESERVED", exclude_if=lambda v: v == "RESERVED")
+    )
+    terminal_reason: str = Field(default="", exclude_if=lambda v: not v)
     turn_id: Identifier
     daemon_id: Identifier
     triggered_at_chapter: Positive
@@ -350,6 +516,12 @@ class DaemonMoveProposal(Contract):
     call_evidence: dict[str, JsonValue] = Field(
         default_factory=dict, exclude_if=lambda v: not v
     )
+
+    @model_validator(mode="after")
+    def _executor_required(self):
+        if self.execution_mode == "DELEGATED_AGENT" and not self.executor_id:
+            raise ValueError("DELEGATED_AGENT requires executor_id")
+        return self
 
     @property
     def planned_events(self) -> list[WorldEvent]:
@@ -454,7 +626,18 @@ class SceneIR(Contract):
     )
 
 
+class CollisionOutcome(Contract):
+    collision_id: Identifier
+    status: DaemonTerminalStatus
+    scene_nos: list[Positive] = Field(default_factory=list)
+    realization_event_ids: list[Identifier] = Field(default_factory=list)
+    reason: str = ""
+
+
 class ChapterIR(Contract):
+    resolved_collisions: list[CollisionOutcome] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     chapter_no: Positive
     lifecycle: ChapterLifecycle = "DRAFT_IR"
     title: str = ""
@@ -577,6 +760,9 @@ class DaemonProfile(Contract):
     objective: str = ""
     constraints: list[str] = Field(default_factory=list)
     watched_entities: list[str] = Field(default_factory=list)
+    watched_regions: list[Region] = Field(
+        default_factory=list, exclude_if=lambda v: not v
+    )
     trigger_conditions: list[str] = Field(default_factory=list)
     trigger_interval_chapters: Positive = 3
 
@@ -629,7 +815,7 @@ class FogOfWarView(Contract):
     as_of_chapter: Nonnegative
     actor: ActorState
     controlled_props: dict[str, PropRecord] = Field(default_factory=dict)
-    controlled_resources: dict[str, Balance] = Field(default_factory=dict)
+    controlled_resources: dict[str, StoredBalance] = Field(default_factory=dict)
     public_faction: VisibleFaction | None = None
     observations: list[VisibleEvent] = Field(default_factory=list)
     beliefs: list[EpistemicEdge] = Field(default_factory=list)
@@ -651,7 +837,19 @@ class ChapterSnapshotMeta(Contract):
     world_sha256: str
 
 
+class AutoTravelRecord(Contract):
+    chapter_no: Positive
+    scene_no: Positive
+    event_id: Identifier
+    origin_regions: dict[str, str]
+    destination_region: Identifier
+    elapsed_days_delta: Positive
+
+
 class ReplayReport(Contract):
+    auto_travel_records: list[AutoTravelRecord] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     final_state: WorldState
     violations: list[ReplayViolation] = Field(default_factory=list)
     is_clean: bool
